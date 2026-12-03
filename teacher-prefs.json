@@ -1,0 +1,43 @@
+{
+ "about": "Teacher Area choices (no student information).",
+ "updated": 1796329387888,
+ "prefs": {
+  "teacher_sections_v1": {
+   "classroom": "buttons",
+   "tools": "buttons",
+   "portal": "buttons"
+  },
+  "teacher_home_v1": {
+   "order": [
+    "stats",
+    "birthdays",
+    "followups",
+    "gbattention",
+    "gbmissing",
+    "gbaverages",
+    "gbstars",
+    "duecalls",
+    "recent",
+    "absent",
+    "reminders",
+    "quick",
+    "support"
+   ],
+   "show": {
+    "stats": false,
+    "birthdays": true,
+    "followups": false,
+    "gbattention": true,
+    "gbmissing": false,
+    "gbaverages": false,
+    "gbstars": false,
+    "support": false,
+    "duecalls": false,
+    "recent": false,
+    "absent": false,
+    "reminders": false,
+    "quick": true
+   }
+  }
+ }
+}
