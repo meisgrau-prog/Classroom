@@ -216,7 +216,10 @@
   }
 
   /* ---------- all students at once ---------- */
-  function openStudent(n) { view = "one"; current = n; filter = "all"; try { localStorage.setItem("teacher_support_last", n); localStorage.setItem("teacher_support_view", "one"); } catch {} showView(); window.scrollTo({ top: 0 }); }
+  function openStudent(n) {
+    // from the All-students list: Back returns to it
+    if (view === "all" && window.TeacherSections && TeacherSections.setReturn) TeacherSections.setReturn({ label: "All students", target: "support", go: () => { const b = root && root.querySelector('.sp-view [data-v="all"]'); if (b) b.click(); } });
+    view = "one"; current = n; filter = "all"; try { localStorage.setItem("teacher_support_last", n); localStorage.setItem("teacher_support_view", "one"); } catch {} showView(); window.scrollTo({ top: 0 }); }
   const ENTRY_F = [["all", "All"], ["plan", "Planned"], ["worked", "Worked"], ["partly", "Partly"], ["no", "Didn't work"], ["open", "No result yet"]];
   const passF = (e, f) => f === "all" ? true : f === "plan" ? e.kind === "plan" : f === "open" ? e.kind === "did" && !e.outcome : e.outcome === f;
   function drawAll() {
@@ -333,7 +336,7 @@
     root.innerHTML = "";
     try { current = current || localStorage.getItem("teacher_support_last") || ""; } catch {}
     try { view = localStorage.getItem("teacher_support_view") === "all" ? "all" : "one"; } catch {}
-    const setView = v => { view = v; try { localStorage.setItem("teacher_support_view", v); } catch {} showView(); };
+    const setView = v => { if (v === "all" && window.TeacherSections && TeacherSections.dropReturn) TeacherSections.dropReturn("All students"); view = v; try { localStorage.setItem("teacher_support_view", v); } catch {} showView(); };
     root.appendChild(h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "Student Support"),
       h("p", { class: "help", style: "margin:0" }, "Goals, what you did — or plan to do — to help each student, and whether it worked. Saved only on this device — never posted on the website."),
       h("div", { class: "pl-seg sp-view" },

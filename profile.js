@@ -18,7 +18,13 @@
     return e;
   }
   const initials = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
-  const goTool = t => { const b = document.querySelector(`.tt-switch [data-tool="${t}"], .sec-choice[data-key="${t}"]`); if (b) b.click(); window.scrollTo({ top: 0 }); };
+  const toolBtn = t => document.querySelector(`.tt-switch [data-tool="${t}"], .sec-choice[data-key="${t}"]`);
+  // open another tool — and let its Back button come right back here (same student, same spot)
+  const goTool = t => {
+    const b = toolBtn(t); if (!b) return;
+    if (window.TeacherSections && TeacherSections.setReturn) TeacherSections.setReturn({ label: "Profile", target: t, go: () => { const p = toolBtn("profile"); if (p) p.click(); } });
+    b.click(); window.scrollTo({ top: 0 });
+  };
 
   function open(container) {
     root = container;

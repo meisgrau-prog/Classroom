@@ -96,6 +96,7 @@
     if (!e.target.closest) return;
     const back = e.target.closest(".tn-back");
     if (back && cur === "main") {
+      if (TeacherSections.hasReturn && TeacherSections.hasReturn()) return;                                // "Back to Profile" etc.
       const ch = views.main.querySelector(".sec-chooser");
       if (TeacherSections.styleOf(MAIN_ID) !== "bar" && ch && ch.classList.contains("hidden")) return;   // in a tool → back to the choices
       e.preventDefault(); e.stopImmediatePropagation();

@@ -30,7 +30,7 @@
   function navBar(sectionTitle) {
     if (bar) return bar;
     const main = document.querySelector(".ts-main"); if (!main) return null;
-    backBtn = h("button", { type: "button", class: "tn-btn tn-back", onclick: goBack }, h("span", { html: BACK }), h("span", null, "Back"));
+    backBtn = h("button", { type: "button", class: "tn-btn tn-back", onclick: goBack }, h("span", { html: BACK }), h("span", { class: "tn-back-txt" }, "Back"));
     trail = h("span", { class: "tn-trail" });
     bar = h("nav", { class: "tn-bar", "aria-label": "Page navigation" },
       backBtn,
@@ -53,7 +53,25 @@
     }
     if (item) trail.append(h("span", { class: "tn-sep", html: CHEV }), h("span", { class: "tn-crumb current" }, item));
   }
+  /* "Back" to an overview: when a page like the Student Profile sends you to another tool,
+     Back brings you straight back to it (same student, same spot) instead of all the way out. */
+  let rets = [];                        // a stack of { label, target, go, y } — the newest on top
+  const top = () => rets[rets.length - 1];
+  function backLabel() {
+    const t = backBtn && backBtn.querySelector(".tn-back-txt"); if (!t) return;
+    t.textContent = top() ? "Back to " + top().label : "Back";
+    backBtn.title = t.textContent === "Back" ? "" : t.textContent;
+  }
+  function setReturn(r) { if (r) rets.push(Object.assign({ y: window.scrollY }, r)); else rets = []; backLabel(); }
+  function dropReturn(label) { if (top() && top().label === label) { rets.pop(); backLabel(); } }
+  // a tool opened: if it isn't the one we were sent to, the way back no longer applies
+  function noteOpen(key) { if (top() && top().target !== key) { rets = []; backLabel(); } }
   function goBack() {
+    if (top() && !suspended) {
+      const r = rets.pop(); backLabel(); r.go();
+      requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: r.y || 0 })));
+      return;
+    }
     if (suspended) { history.back(); return; }                                         // e.g. Settings → back to where you were
     if (cfg && cfg.style !== "bar" && current) { showChooser(true); return; }       // in a tool → back to the choices
     let sameSite = false; try { sameSite = document.referrer && new URL(document.referrer).origin === location.origin && !/index\.html$|\/$/.test(new URL(document.referrer).pathname); } catch {}
@@ -112,6 +130,6 @@
     else showChooser(false);
   }
 
-  window.TeacherSections = { init, navBar, setTrail, styleOf, setStyle, suspend, showChooser, openItem: k => cfg && cfg.style !== "bar" ? openItem(k, true) : cfg && cfg.open(k),
+  window.TeacherSections = { init, navBar, setTrail, styleOf, setStyle, suspend, showChooser, setReturn, dropReturn, noteOpen, hasReturn: () => rets.length > 0, openItem: k => cfg && cfg.style !== "bar" ? openItem(k, true) : cfg && cfg.open(k),
     SECTIONS: [["classroom", "Classroom Tools"], ["tools", "Teacher Tools"], ["portal", "Parent Portal Settings"]] };
 })();

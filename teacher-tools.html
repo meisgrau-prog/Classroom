@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Teacher Tools – Rabbi Eisgrau</title>
-  <link rel="stylesheet" href="style.css?v=20261266">
-  <script src="data.js?v=20261266"></script>
-  <script src="common.js?v=20261266"></script>
-  <script src="sync.js?v=20261266"></script>
-  <script src="undo.js?v=20261266"></script>
-  <script src="sections.js?v=20261266"></script>
-  <script src="offline.js?v=20261266"></script>
+  <link rel="stylesheet" href="style.css?v=20261267">
+  <script src="data.js?v=20261267"></script>
+  <script src="common.js?v=20261267"></script>
+  <script src="sync.js?v=20261267"></script>
+  <script src="undo.js?v=20261267"></script>
+  <script src="sections.js?v=20261267"></script>
+  <script src="offline.js?v=20261267"></script>
 </head>
 <body class="portal tshell" data-page="tools">
   <aside class="ts-side">
@@ -46,19 +46,19 @@
     <section id="bubbles" class="hidden"></section>
     <section id="pdfjoin" class="hidden"></section>
   </div>
-  <script src="phonelog.js?v=20261266"></script>
-  <script src="gradebook.js?v=20261266"></script>
-  <script src="classroom.js?v=20261266"></script>
-  <script src="studentinfo.js?v=20261266"></script>
-  <script src="support.js?v=20261266"></script>
-  <script src="pdfjoin.js?v=20261266"></script>
-  <script src="transcript.js?v=20261266"></script>
-  <script src="reports.js?v=20261266"></script>
-  <script src="presenter.js?v=20261266"></script>
-  <script src="bubbles.js?v=20261266"></script>
-  <script src="attendance.js?v=20261266"></script>
-  <script src="seating.js?v=20261266"></script>
-  <script src="profile.js?v=20261266"></script>
+  <script src="phonelog.js?v=20261267"></script>
+  <script src="gradebook.js?v=20261267"></script>
+  <script src="classroom.js?v=20261267"></script>
+  <script src="studentinfo.js?v=20261267"></script>
+  <script src="support.js?v=20261267"></script>
+  <script src="pdfjoin.js?v=20261267"></script>
+  <script src="transcript.js?v=20261267"></script>
+  <script src="reports.js?v=20261267"></script>
+  <script src="presenter.js?v=20261267"></script>
+  <script src="bubbles.js?v=20261267"></script>
+  <script src="attendance.js?v=20261267"></script>
+  <script src="seating.js?v=20261267"></script>
+  <script src="profile.js?v=20261267"></script>
   <script>
     // the tools on this page (an offline copy may have fewer)
     const TOOLS = [...document.querySelectorAll(".tt-switch button")].map(b => b.dataset.tool);
@@ -80,6 +80,7 @@
       if (sw.scrollWidth > sw.clientWidth) sw.scrollTo({ left: Math.max(0, left), behavior: animate ? "smooth" : "auto" });
     }
     function tool(name, animate) {
+      if (TeacherSections.noteOpen) TeacherSections.noteOpen(name);
       document.querySelectorAll(".tt-switch button").forEach(b => b.setAttribute("aria-selected", b.dataset.tool === name ? "true" : "false"));
       TOOLS.forEach(t => {
         const el = document.getElementById(t), show = t === name;
