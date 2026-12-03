@@ -44,11 +44,12 @@
       h("div", { class: "spf-pick" },
         h("button", { type: "button", class: "small-btn", "aria-label": "Previous student", disabled: i <= 0 ? true : null, onclick: () => pick(names[i - 1]) }, "‹"),
         sel,
-        h("button", { type: "button", class: "small-btn", "aria-label": "Next student", disabled: i >= names.length - 1 ? true : null, onclick: () => pick(names[i + 1]) }, "›")),
+        h("button", { type: "button", class: "small-btn", "aria-label": "Next student", disabled: i >= names.length - 1 ? true : null, onclick: () => pick(names[i + 1]) }, "›"),
+        names.length > 6 ? selectSearch(sel) : null),
       h("div", { class: "spf-range" }, h("span", null, "From"), fromIn, h("span", null, "to"), toIn,
         h("button", { type: "button", class: "small-btn", onclick: () => { from = P().schoolYearStart(); to = P().today(); draw(); } }, "School year"),
         h("button", { type: "button", class: "small-btn", onclick: () => { from = "2000-01-01"; to = P().today(); draw(); } }, "All")),
-      h("button", { type: "button", class: "button spf-print", onclick: () => P().dialog({ student: current, allowAll: true, from, to, title: "Student Report", sections: ["info", "grades", "attendance", "calls", "support"] }) }, "🖨 Print transcript")));
+      h("button", { type: "button", class: "button spf-print", onclick: () => P().dialog({ student: current, allowAll: true, from, to, title: "Student Report", sections: ["info", "grades", "attendance", "calls", "goals", "support"] }) }, "🖨 Print transcript")));
 
     const name = current;
     const { row, fields } = P().infoData(name);
@@ -86,6 +87,7 @@
     root.appendChild(card("gradebook", "Gradebook", P().gradesSection(name, from, to, true)));
     root.appendChild(card("attendance", "Attendance", P().attendanceSection(name, from, to, true)));
     root.appendChild(card("phonelog", "Phone Log", P().callsSection(name, from, to, true)));
+    if (P().goalsSection) root.appendChild(card("support", "Goals & Progress", P().goalsSection(name, true)));
     root.appendChild(card("support", "Student Support", P().supportSection(name, from, to, true)));
     root.appendChild(card("info", "Student Info", P().infoSection(name)));
     // every call and support entry can be edited or deleted right here

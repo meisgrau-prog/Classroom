@@ -427,8 +427,10 @@
     });
     const count = h("span", { class: "cr-count" });
     const chips = h("ol", { class: "att-list" });
+    const hereSearch = listSearch("cr-here", chips, ".att-row", { name: ".att-name" });
     function drawChips() {
       chips.innerHTML = "";
+      hereSearch.hidden = state.names.length <= 6;
       const here = present().length;
       count.textContent = state.names.length ? `${here} here · ${state.names.length - here} absent · ${state.names.length} total` : "No students yet";
       state.names.forEach((n, i) => {
@@ -453,7 +455,7 @@
         h("div", { class: "cr-row" },
           h("h2", { class: "section-title", style: "margin:0" }, "Who's Here Today"), count),
         h("p", { class: "help" }, "Mark anyone who's out today. Absent students are left out of groups and picks."),
-        chips,
+        hereSearch, chips,
         h("div", { class: "actions" },
           h("button", { type: "button", class: "button secondary", onclick: () => { state.absent.slice().forEach(n => markAttendance(n, false)); state.absent = []; save(); drawChips(); } }, "Mark everyone here"),
           h("button", { type: "button", class: "small-btn danger", onclick: () => {
@@ -923,8 +925,10 @@
 
     const list = h("div", { class: "rf-list" });
     const totalEl = h("span", { class: "cr-count" });
+    const rfSearch = listSearch("cr-raffle", list, ".rf-row", { name: ".rf-row-name", placeholder: "🔍 Search names…", cls: "rf-search" });
     function drawEntries() {
       list.innerHTML = "";
+      rfSearch.hidden = R.entries.length <= 6;
       const t = total();
       totalEl.textContent = `${t} ticket${t === 1 ? "" : "s"} · ${R.entries.length} name${R.entries.length === 1 ? "" : "s"}`;
       if (!R.entries.length) { list.appendChild(h("p", { class: "help", style: "margin:6px 0" }, "No tickets yet. Add names above.")); return; }
@@ -1152,6 +1156,7 @@
           } }, "+ 1 ticket for every student here"),
           h("button", { type: "button", class: "small-btn danger", onclick: () => { if (R.entries.length && confirm("Take all tickets out of the drum?")) { R.entries = []; saveR(); drawEntries(); } } }, "Clear all tickets")),
         h("div", { class: "cr-row", style: "margin-top:14px" }, h("span", { class: "label-text", style: "margin:0" }, "In the drum"), totalEl),
+        rfSearch,
         list),
       h("div", { class: "card" },
         h("h2", { class: "section-title" }, "The Draw"),

@@ -207,7 +207,7 @@
       if (!opts.student && (!base.student || editing)) {
         const sel = h("select", { class: "pl-select", onchange: e => { st.student = e.target.value; draw(); } },
           h("option", { value: "" }, "Choose a student…"), students().map(n => h("option", { value: n, selected: n === st.student ? true : null }, n)));
-        form.appendChild(sel);
+        form.appendChild(students().length > 6 ? h("div", { class: "pl-pickrow" }, sel, selectSearch(sel)) : sel);
       }
       if (METHODS_().length) { form.appendChild(h("p", { class: "pl-label" }, "How did you reach them?")); form.appendChild(seg(METHODS_(), () => st.method, v => st.method = v, true)); }
       form.appendChild(h("p", { class: "pl-label" }, "Result"));
@@ -312,6 +312,7 @@
 
   /* ---------- views ---------- */
   const listView = { q: "", sort: "az", filter: "all" };
+  let dueAll = false;   // "Due for a call" box: first 8, or everyone
   const initials = n => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase();
   let root, tabsEl, panels = {}, current = "log";
   const histF = { student: "", type: "", followOnly: false };
@@ -356,10 +357,12 @@
     const dueBox = h("div", { class: "card pl-box" }, h("h3", null, "Due for a call ", h("span", { class: "pl-count" }, String(dueNames.length))),
       h("p", { class: "help" }, `No contact in ${wk(S.settings.dueWeeks)}.`));
     if (!dueNames.length) dueBox.appendChild(h("p", { class: "pl-none" }, "Everyone has been contacted recently. 👏"));
-    else dueBox.appendChild(h("ul", { class: "stu-mini" }, dueNames.slice(0, 8).map(n => { const l = lastContact(n);
+    else dueBox.appendChild(h("ul", { class: "stu-mini" + (dueAll ? " all" : "") }, dueNames.slice(0, dueAll ? dueNames.length : 8).map(n => { const l = lastContact(n);
       return h("li", { onclick: () => openForm({ student: n }) }, h("span", { class: "stu-av grey" }, initials(n)), h("span", { class: "stu-mini-name" }, n),
         h("small", null, l ? ago(dayDiff(l.ts, today)) : "Never"), h("button", { type: "button", class: "small-btn", onclick: e => { e.stopPropagation(); openForm({ student: n }); } }, "Log")); }),
-      dueNames.length > 8 ? h("li", { class: "stu-mini-more", onclick: () => { listView.filter = "due"; drawLog(); } }, `+ ${dueNames.length - 8} more — show all`) : null));
+      null));
+    if (dueNames.length > 8) dueBox.appendChild(h("button", { type: "button", class: "small-btn stu-mini-more", "aria-expanded": dueAll ? "true" : "false", onclick: () => { dueAll = !dueAll; drawLog(); } },
+      dueAll ? "Show fewer" : `Show all ${dueNames.length}`));
     const fuBox = h("div", { class: "card pl-box" }, h("h3", null, "Follow-ups ", h("span", { class: "pl-count" }, String(fus.length))));
     if (!fus.length) fuBox.appendChild(h("p", { class: "pl-none" }, "No open follow-ups."));
     else fus.slice(0, 8).forEach(c => fuBox.appendChild(followCard(c, true)));
@@ -448,8 +451,9 @@
     const p = panels.history; p.innerHTML = "";
     const allNames = [...new Set([...students(), ...S.calls.map(c => c.student)])];
     const bar = h("div", { class: "card pl-bar" },
-      h("label", null, "Student ", h("select", { class: "pl-select", onchange: e => { histF.student = e.target.value; drawHistory(); } },
-        h("option", { value: "" }, "All students"), allNames.map(n => h("option", { value: n, selected: histF.student === n ? true : null }, n)))),
+      (() => { const sel = h("select", { class: "pl-select", onchange: e => { histF.student = e.target.value; drawHistory(); } },
+        h("option", { value: "" }, "All students"), allNames.map(n => h("option", { value: n, selected: histF.student === n ? true : null }, n)));
+        return h("label", null, "Student ", sel, allNames.length > 6 ? selectSearch(sel) : null); })(),
       h("label", null, "Type ", h("select", { class: "pl-select", onchange: e => { histF.type = e.target.value; drawHistory(); } },
         h("option", { value: "" }, "All types"), CATS().map(c => h("option", { value: c.key, selected: histF.type === c.key ? true : null }, c.label)))),
       h("label", { class: "pl-check" }, h("input", { type: "checkbox", checked: histF.followOnly ? true : null, onchange: e => { histF.followOnly = e.target.checked; drawHistory(); } }), " Follow-ups only"),

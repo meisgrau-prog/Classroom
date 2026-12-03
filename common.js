@@ -1,5 +1,25 @@
 // Shared helpers used by every page.
 
+/* Website color scheme (Parent Portal Settings → Website Colors). Saved in content.json
+   (settings.theme) so everyone sees it; remembered here so pages open in it without a flash. */
+const SITE_THEMES = [
+  ["navy", "Navy & Gold", "#14213d", "#b8955a", "#f7f4ee"], ["green", "Forest Green", "#1d4536", "#b08d4f", "#f3f5ef"],
+  ["emerald", "Bright Green", "#0f5132", "#c99a2e", "#f1f7f3"], ["tan", "Tan & Brown", "#4a3424", "#a9803f", "#efe5d2"],
+  ["sage", "Sage", "#3c4f3a", "#a28b55", "#eef2ea"], ["burgundy", "Burgundy", "#5e1a26", "#b8955a", "#f8f2ef"],
+  ["royal", "Royal Blue", "#1f3a7a", "#b8955a", "#f2f5fb"], ["teal", "Teal", "#0b4a5a", "#c08f3e", "#f0f6f6"],
+  ["plum", "Plum", "#4a1942", "#b8955a", "#f7f2f6"], ["sky", "Sky Blue", "#1d4f7a", "#c08f3e", "#eef5fb"],
+  ["charcoal", "Charcoal", "#26282e", "#a88d5a", "#f4f4f2"]
+];
+function applySiteTheme(t, remember = true) {
+  if (!SITE_THEMES.some(x => x[0] === t)) t = "navy";
+  const de = document.documentElement;
+  if (t === "navy") delete de.dataset.siteTheme; else de.dataset.siteTheme = t;
+  const m = document.querySelector('meta[name="theme-color"]'), th = SITE_THEMES.find(x => x[0] === t);
+  if (m && th) m.setAttribute("content", th[2]);
+  if (remember) { try { localStorage.setItem("site_theme", t); } catch {} }
+}
+try { const t = localStorage.getItem("site_theme"); if (t) applySiteTheme(t, false); } catch {}
+
 // Parent Portal home page wording (set in the Teacher Portal)
 function applyHomeText(t) {
   document.querySelectorAll("[data-hp]").forEach(el => {
@@ -33,6 +53,30 @@ const TEACHER_PAGE = !!OFFLINE_COPY || /(^|\/)(teacher\.html|classroom\.html|tea
 const NO_LOCK = IS_PORTAL || TEACHER_PAGE || SIGNIN_PAGE;
 if (!IS_PORTAL && !SIGNIN_PAGE) document.documentElement.classList.add("gate-wait");
 
+/* ---------------- One sign-in for every tab ----------------
+   With "Keep me signed in" off, the sign-in lives only in that tab (sessionStorage). A new
+   Teacher Area tab asks the other open tabs of this website for it instead of asking you again.
+   Nothing leaves this browser. */
+const TEACHER_SESSION_KEYS = ["classroom_teacher_unlocked", "classroom_portal_session"];
+const teacherSessionReady = (function () {
+  let ch = null; try { ch = new BroadcastChannel("teacher-session"); } catch { return Promise.resolve(); }
+  const mine = () => { const o = {}; try { TEACHER_SESSION_KEYS.forEach(k => { const v = sessionStorage.getItem(k); if (v) o[k] = v; }); } catch {} return o; };
+  ch.onmessage = e => { const d = e.data || {};
+    if (d.type === "ask") { const o = mine(); if (Object.keys(o).length) ch.postMessage({ type: "give", data: o }); }
+    if (d.type === "signout") { try { TEACHER_SESSION_KEYS.forEach(k => sessionStorage.removeItem(k)); } catch {} } };
+  window.addEventListener("teacher-signout", () => ch.postMessage({ type: "signout" }));
+  let have = false; try { have = TEACHER_SESSION_KEYS.every(k => localStorage.getItem(k) || sessionStorage.getItem(k)); } catch {}
+  if (have || !(TEACHER_PAGE || IS_PORTAL)) return Promise.resolve();
+  return new Promise(done => {
+    const t = setTimeout(done, 450);
+    const take = e => { const d = e.data || {}; if (d.type !== "give" || !d.data) return;
+      try { Object.entries(d.data).forEach(([k, v]) => { if (TEACHER_SESSION_KEYS.includes(k) && !localStorage.getItem(k)) sessionStorage.setItem(k, v); }); } catch {}
+      clearTimeout(t); ch.removeEventListener("message", take); done(); };
+    ch.addEventListener("message", take);
+    ch.postMessage({ type: "ask" });
+  });
+})();
+
 // When the teacher is looking at the Parent Portal, offer a quick way back.
 function teacherBackButton() {
   let t = null; try { t = localStorage.getItem("classroom_teacher_unlocked") || sessionStorage.getItem("classroom_teacher_unlocked"); } catch {}
@@ -54,6 +98,7 @@ document.addEventListener("DOMContentLoaded", () => {
   applyGrade(SITE.grade);
   if (TEACHER_PAGE) checkTeacherLock();
   loadContent().then(async c => {
+    applySiteTheme(c.settings.theme);
     applyNames(c.settings.teacherName, c.settings.welcome);
     applyGrade(c.settings.grade);
     applyHomeText(c.settings.homeText);
@@ -469,6 +514,26 @@ async function teacherPasswordOK(lock, pw) {
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromB64(lock.iv) }, key, fromB64(lock.data));   // throws if wrong
   return new TextDecoder().decode(plain) || true;      // the GitHub key it unlocks
 }
+// If the teacher's Firebase account (Parents tab, Sync) uses the same password as the Teacher Area,
+// signing in to the Teacher Area signs in to Firebase too — on any device, nothing extra saved.
+// Uses only the password just typed; tries at most two emails (your contact email first).
+async function teacherFirebaseSignIn(pw) {
+  const FB = "teacher_firebase_session";
+  const run = async () => {
+    const c = await loadContent().catch(() => null), pa = c && c.settings && c.settings.parentAccounts;
+    if (!pa || !pa.apiKey || !pw) return false;
+    let fb = null; try { fb = JSON.parse(localStorage.getItem(FB) || "null"); } catch {}
+    if (fb && fb.refreshToken && fb.apiKey === pa.apiKey) return true;            // already signed in on this device
+    const emails = [...new Set([fb && fb.email, c.settings.contactEmail, SITE.contactEmail].filter(Boolean).map(e => String(e).trim().toLowerCase()))].slice(0, 2);
+    for (const email of emails) {
+      const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(pa.apiKey)}`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password: pw, returnSecureToken: true }) }).catch(() => null);
+      if (r && r.ok) { const j = await r.json(); localStorage.setItem(FB, JSON.stringify({ email: j.email, idToken: j.idToken, refreshToken: j.refreshToken, uid: j.localId, apiKey: pa.apiKey, exp: Date.now() + 3500000 })); return true; }
+    }
+    return false;
+  };
+  try { return await Promise.race([run(), new Promise(r => setTimeout(() => r(false), 5000))]); } catch { return false; }
+}
 // One sign-in for the whole Teacher Area: the same password also opens Parent Portal Settings and Settings.
 const PORTAL_SESSION_KEY = "classroom_portal_session";
 function rememberPortalKey(token, remember) {
@@ -476,10 +541,12 @@ function rememberPortalKey(token, remember) {
   try { (remember ? localStorage : sessionStorage).setItem(PORTAL_SESSION_KEY, token); (remember ? sessionStorage : localStorage).removeItem(PORTAL_SESSION_KEY); } catch {}
 }
 function teacherSignOut() {
+  try { window.dispatchEvent(new Event("teacher-signout")); } catch {}
   try { [localStorage, sessionStorage].forEach(s => { s.removeItem("classroom_teacher_unlocked"); s.removeItem("classroom_site_unlocked"); s.removeItem(PORTAL_SESSION_KEY); }); } catch {}
 }
 async function checkTeacherLock() {
   const reveal = () => document.documentElement.classList.remove("gate-wait");
+  await teacherSessionReady;                            // signed in in another tab? then not again here
   if (OFFLINE_COPY) return reveal();                    // a file on this computer — nothing to unlock
   const lock = await fetchTeacherLock();
   if (!lock || !lock.salt) return reveal();            // no Teacher Portal password set up yet
@@ -497,7 +564,7 @@ async function checkTeacherLock() {
   showGate({
     title: "Teacher Area",
     sub: "Enter your Teacher Portal password.",
-    check: async pw => { const tok = await teacherPasswordOK(lock, pw); unlockedKey = tok; return tok ? lock.salt : null; },
+    check: async pw => { const tok = await teacherPasswordOK(lock, pw); unlockedKey = tok; if (tok) await teacherFirebaseSignIn(pw); return tok ? lock.salt : null; },
     after: remember => rememberPortalKey(unlockedKey, remember),
     storeKey: TEACHER_UNLOCK_KEY,
     footer,
@@ -549,6 +616,7 @@ function normalizeContent(c) {
   if (!c.settings.welcome) c.settings.welcome = SITE.welcome;
   // Contact details (Settings page in the Teacher Area); fall back to data.js.
   if (typeof c.settings.grade !== "string") c.settings.grade = SITE.grade || "";
+  if (typeof c.settings.theme !== "string") c.settings.theme = "navy";
   // the website's home (sign-in) page — Settings → Website Home Page
   c.settings.home = Object.assign({ blurb: "Classwork, homework, news and programs for our class families — all in one place. Please sign in to continue.", cardTitle: "Sign in", footer: "", showName: true, showGrade: true, showNav: true,
     bg: "drawing", motion: true, photo: "", color: "#14213d", dim: 1, layout: "right", accent: "navy" }, c.settings.home);
@@ -821,3 +889,150 @@ function showLoadError(container) {
   c.appendChild(el("p", "empty", "Sorry, this page couldn't load. Please refresh and try again."));
   container.appendChild(c);
 }
+
+/* ---------- Search box for any list of students ----------
+   listSearch(key, scope, rowSel, opts) → a search box. Rows (rowSel, inside scope) whose name
+   doesn't match are hidden. The words typed are kept (by key) when the list is redrawn.
+   opts.name: selector for the name inside a row (default: the whole row's text). */
+const LIST_SEARCH_Q = {};
+function listSearch(key, scope, rowSel, opts = {}) {
+  const box = document.createElement("div"); box.className = "list-search" + (opts.cls ? " " + opts.cls : "");
+  const inp = document.createElement("input");
+  inp.type = "search"; inp.className = "si-search"; inp.placeholder = opts.placeholder || "🔍 Search students…";
+  inp.setAttribute("aria-label", opts.label || "Search students"); inp.value = LIST_SEARCH_Q[key] || "";
+  const none = document.createElement("p"); none.className = "list-search-none hidden";
+  box.append(inp, none);
+  const norm = s => (s || "").toLowerCase().replace(/[֑-ׇ]/g, "").replace(/\s+/g, " ").trim();
+  function apply() {
+    const root = typeof scope === "function" ? scope() : scope; if (!root) return;
+    const terms = norm(inp.value).split(" ").filter(Boolean); let shown = 0, total = 0;
+    root.querySelectorAll(rowSel).forEach(r => {
+      total++;
+      const n = opts.name ? r.querySelector(opts.name) : r;
+      const ok = !terms.length || terms.every(w => norm(n ? n.textContent : r.textContent).includes(w));
+      r.classList.toggle("ls-hide", !ok); if (ok) shown++;
+    });
+    none.textContent = `No student matches “${inp.value.trim()}”.`;
+    none.classList.toggle("hidden", !terms.length || shown > 0 || !total);
+    if (opts.onFilter) opts.onFilter(terms.length > 0, shown, total);
+  }
+  inp.addEventListener("input", () => { LIST_SEARCH_Q[key] = inp.value; apply(); });
+  inp.addEventListener("keydown", e => { if (e.key === "Escape" && inp.value) { e.preventDefault(); inp.value = ""; LIST_SEARCH_Q[key] = ""; apply(); } });
+  // the list may be drawn (or redrawn) after the box: keep it filtered
+  const root0 = typeof scope === "function" ? null : scope;
+  if (root0) {
+    if (root0._lsObs) root0._lsObs.disconnect();
+    let pending = false;
+    root0._lsObs = new MutationObserver(() => { if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; apply(); }); });
+    root0._lsObs.observe(root0, { childList: true, subtree: true });
+  }
+  setTimeout(apply, 0);
+  box.apply = apply; box.input = inp;
+  return box;
+}
+/* A "find a student" box for a long drop-down: type part of a name, pick it, and the drop-down changes to it. */
+function selectSearch(sel, opts = {}) {
+  const id = "ss-" + Math.random().toString(36).slice(2, 8);
+  const dl = document.createElement("datalist"); dl.id = id;
+  const inp = document.createElement("input");
+  inp.type = "search"; inp.className = "si-search select-search"; inp.setAttribute("list", id);
+  inp.placeholder = opts.placeholder || "🔍 Find a student…"; inp.setAttribute("aria-label", opts.label || "Find a student"); inp.autocomplete = "off";
+  const opts0 = () => [...sel.options].filter(o => o.value && !o.disabled);
+  const fill = () => { dl.innerHTML = ""; opts0().forEach(o => { const x = document.createElement("option"); x.value = o.textContent.trim(); dl.appendChild(x); }); };
+  fill();
+  const go = () => {
+    const v = inp.value.trim().toLowerCase(); if (!v) return false;
+    const list = opts0();
+    const hit = list.find(o => o.textContent.trim().toLowerCase() === v) || (list.filter(o => o.textContent.toLowerCase().includes(v)).length === 1 ? list.find(o => o.textContent.toLowerCase().includes(v)) : null);
+    if (!hit) return false;
+    sel.value = hit.value; sel.dispatchEvent(new Event("change", { bubbles: true })); inp.value = ""; return true;
+  };
+  inp.addEventListener("input", () => { if (opts0().some(o => o.textContent.trim().toLowerCase() === inp.value.trim().toLowerCase())) go(); });
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (!go()) { inp.classList.add("ss-miss"); setTimeout(() => inp.classList.remove("ss-miss"), 700); } } });
+  inp.addEventListener("focus", fill);
+  const wrap = document.createElement("span"); wrap.className = "select-search-wrap"; wrap.append(inp, dl);
+  return wrap;
+}
+
+/* ---------- Your Teacher Area choices follow you to every device ----------
+   How sections open, the home page layout and the report header are saved to
+   teacher-prefs.json on your website (with your GitHub key, after you sign in)
+   and loaded on any computer or phone you sign in on.
+   Only these choices — never student information, reminders or comments
+   (the website's files are public). */
+const TeacherPrefs = (() => {
+  const FILE = "teacher-prefs.json", STAMP = "teacher_prefs_stamp", SENT = "teacher_prefs_sent";
+  const rd = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
+  const PARTS = {
+    teacher_sections_v1: { get: v => v, put: (local, v) => Object.assign({}, local || {}, v) },
+    teacher_home_v1: { get: v => ({ order: v.order, show: v.show }), put: (local, v) => Object.assign({}, local || {}, { order: v.order, show: v.show }) },
+    teacher_reports_v1: { get: v => ({ look: v.look }), put: (local, v) => Object.assign({}, local || {}, { look: v.look }) }
+  };
+  function collect() {
+    const out = {};
+    Object.entries(PARTS).forEach(([k, p]) => { const v = rd(k); if (v && typeof v === "object") { const x = p.get(v); if (x && Object.values(x).some(y => y != null)) out[k] = x; } });
+    return out;
+  }
+  const token = () => { try { return sessionStorage.getItem("classroom_portal_session") || localStorage.getItem("classroom_portal_session") || ""; } catch { return ""; } };
+  const api = () => `https://api.github.com/repos/${SITE.github.owner}/${SITE.github.repo}/contents/${FILE}`;
+  const hdr = t => ({ Accept: "application/vnd.github+json", Authorization: "Bearer " + t, "X-GitHub-Api-Version": "2022-11-28" });
+  const enc = s => { const b = new TextEncoder().encode(s); let x = ""; for (let i = 0; i < b.length; i += 0x8000) x += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(x); };
+  const dec = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, "")), c => c.charCodeAt(0)));
+  let snapshot = null, busy = false, timer = null, ready = false, pulledOK = false;
+  async function getRemote(t) {
+    const r = await fetch(api(), { headers: hdr(t), cache: "no-store" });
+    if (r.status === 404) return { sha: null, data: null };
+    if (!r.ok) throw new Error("GitHub " + r.status);
+    const j = await r.json(); let data = null; try { data = JSON.parse(dec(j.content || "")); } catch {}
+    return { sha: j.sha, data };
+  }
+  async function pull() {
+    const t = token(); if (!t) return false;
+    const { data } = await getRemote(t);
+    pulledOK = true;                                   // only after we've seen the website's copy may this device save over it
+    if (!data || !data.prefs || !(data.updated > (+localStorage.getItem(STAMP) || 0))) return false;
+    let changed = false;
+    Object.entries(PARTS).forEach(([k, p]) => {
+      if (!data.prefs[k]) return;
+      const before = localStorage.getItem(k), after = JSON.stringify(p.put(rd(k), data.prefs[k]));
+      if (before !== after) { localStorage.setItem(k, after); changed = true; }
+    });
+    localStorage.setItem(STAMP, String(data.updated));
+    localStorage.setItem(SENT, JSON.stringify(data.prefs));
+    return changed;
+  }
+  async function push() {
+    const t = token(), now = JSON.stringify(collect());
+    if (!t || busy || !pulledOK || now === "{}" || now === localStorage.getItem(SENT)) return;
+    busy = true;
+    try {
+      for (let tries = 0; tries < 2; tries++) {
+        const { sha } = await getRemote(t), updated = Date.now();
+        const body = { message: "Teacher Area settings", content: enc(JSON.stringify({ about: "Teacher Area choices (no student information).", updated, prefs: JSON.parse(now) }, null, 1)) };
+        if (sha) body.sha = sha;
+        const r = await fetch(api(), { method: "PUT", headers: Object.assign({ "Content-Type": "application/json" }, hdr(t)), body: JSON.stringify(body) });
+        if (r.ok) { localStorage.setItem(STAMP, String(updated)); localStorage.setItem(SENT, now); break; }
+        if (r.status !== 409 && r.status !== 422) break;
+      }
+    } catch {} finally { busy = false; }
+  }
+  function watch() {
+    snapshot = JSON.stringify(collect());
+    setInterval(() => { const s = JSON.stringify(collect()); if (s !== snapshot) { snapshot = s; clearTimeout(timer); timer = setTimeout(push, 2500); } }, 1500);
+    window.addEventListener("pagehide", () => { if (JSON.stringify(collect()) !== localStorage.getItem(SENT)) push(); });
+  }
+  async function start() {
+    if (ready || OFFLINE_COPY || !(TEACHER_PAGE || IS_PORTAL) || !(typeof SITE !== "undefined" && SITE.github)) return; ready = true;
+    await teacherSessionReady;
+    const t0 = Date.now();
+    let changed = false; try { changed = await pull(); } catch {}
+    if (changed) {
+      const typing = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+      if (Date.now() - t0 < 4000 && !typing && !sessionStorage.getItem("teacher_prefs_reloaded")) { sessionStorage.setItem("teacher_prefs_reloaded", "1"); location.reload(); return; }
+      try { if (typeof toast === "function") toast("Your settings from another device were loaded — refresh to see them."); } catch {}
+    } else if (localStorage.getItem(SENT) == null || JSON.stringify(collect()) !== localStorage.getItem(SENT)) push();   // first time, or changed while away
+    watch();
+  }
+  if (typeof document !== "undefined") document.addEventListener("DOMContentLoaded", () => { start(); });
+  return { pull, push, collect, start };
+})();

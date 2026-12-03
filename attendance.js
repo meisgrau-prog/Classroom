@@ -98,7 +98,7 @@
         h("div", { class: "at-bulk" },
           h("button", { type: "button", class: "button", onclick: () => { const s = read(), d = s.days[day] || (s.days[day] = {}); names.forEach(n => { if (!d[n]) d[n] = "P"; }); write(s); if (day === today()) syncClassroomAbsent(d); drawTake(); } }, unmarked === names.length ? "Mark everyone present" : "Mark the rest present"),
           Object.keys(rec).length ? h("button", { type: "button", class: "small-btn danger", onclick: () => { if (!confirm(`Clear attendance for ${fmt(day)}?`)) return; const s = read(); delete s.days[day]; if (s.notes) delete s.notes[day]; write(s); if (day === today()) syncClassroomAbsent({}); drawTake(); } }, "Clear this day") : null)),
-      h("div", { class: "card" }, h("ol", { class: "at-list" }, names.map((n, i) => {
+      h("div", { class: "card" }, names.length > 6 ? listSearch("att-take", p, ".at-row", { name: ".at-name" }) : null, h("ol", { class: "at-list" }, names.map((n, i) => {
         const v = rec[n] || "", note = (((S.notes || {})[day]) || {})[n] || "";
         const noteIn = h("input", { type: "text", class: "at-note", placeholder: "Note (optional)", value: note, "aria-label": "Note for " + n });
         noteIn.addEventListener("change", () => setNote(n, noteIn.value.trim()));
@@ -122,7 +122,7 @@
     p.append(h("div", { class: "card at-bar" },
       h("div", { class: "at-day" }, h("button", { type: "button", class: "small-btn", onclick: () => go(-1) }, "‹"), h("strong", null, new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" })), h("button", { type: "button", class: "small-btn", onclick: () => go(1) }, "›"), mIn),
       h("div", { class: "at-counts" }, STATUS.map(([k, l, c]) => h("span", { class: "at-count", style: { "--c": c } }, h("i", { class: "at-key", style: { background: c } }, k), " " + l)))),
-      h("div", { class: "card" }, h("div", { class: "stu-scroll" }, h("table", { class: "at-grid" },
+      h("div", { class: "card" }, names.length > 6 ? listSearch("att-month", p, ".at-grid tbody tr", { name: ".at-g-name" }) : null, h("div", { class: "stu-scroll" }, h("table", { class: "at-grid" },
         h("thead", null, h("tr", null, h("th", { class: "at-g-name" }, "Student"), dates.map(d => h("th", { class: parseDay(d).getDay() === 0 ? "sun" : "" }, h("small", null, parseDay(d).toLocaleDateString("en-US", { weekday: "narrow" })), String(+d.slice(8)))), h("th", null, "A"), h("th", null, "L"))),
         h("tbody", null, names.map(n => { let a = 0, l = 0;
           return h("tr", null, h("td", { class: "at-g-name" }, n), dates.map(d => { const v = (S.days[d] || {})[n] || ""; if (v === "A") a++; if (v === "L") l++;
@@ -139,7 +139,7 @@
     const f = h("input", { type: "date", class: "pl-dt", value: from, onchange: e => { from = e.target.value; drawTotals(); } }), t = h("input", { type: "date", class: "pl-dt", value: to, onchange: e => { to = e.target.value; drawTotals(); } });
     const rows = names.map(n => ({ n, ...stats(n, from, to) })).sort((a, b) => (a.pct == null ? 101 : a.pct) - (b.pct == null ? 101 : b.pct));
     p.append(h("div", { class: "card at-bar" }, h("div", { class: "spf-range" }, h("span", null, "From"), f, h("span", null, "to"), t)),
-      h("div", { class: "card" }, h("div", { class: "stu-scroll" }, h("table", { class: "stu-table" },
+      h("div", { class: "card" }, names.length > 6 ? listSearch("att-totals", p, ".stu-table tbody tr", { name: "strong" }) : null, h("div", { class: "stu-scroll" }, h("table", { class: "stu-table" },
         h("thead", null, h("tr", null, h("th", null, "Student"), STATUS.map(([, l]) => h("th", { class: "stu-num" }, l)), h("th", { class: "stu-num" }, "Days"), h("th", null, "Attendance"))),
         h("tbody", null, rows.map(r => h("tr", null,
           h("td", null, h("div", { class: "stu-cell" }, h("span", { class: "stu-av " + (r.pct == null ? "grey" : r.pct >= 95 ? "green" : r.pct >= 85 ? "gold" : "grey") }, initials(r.n)), h("strong", null, r.n))),

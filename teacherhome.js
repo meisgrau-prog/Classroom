@@ -223,7 +223,7 @@
     drawChoices();
     container.appendChild(h("div", { class: "card" },
       h("h2", { class: "section-title" }, "Teacher Area Home Page"),
-      h("p", { class: "help" }, "Choose what shows on your Teacher Area home page and in what order. Saved right away, on this device only."),
+      h("p", { class: "help" }, "Choose what shows on your Teacher Area home page and in what order. Saved right away — and to your website, so every computer and phone you sign in on looks the same. (Your reminders stay on this device.)"),
       list,
       h("div", { class: "actions" },
         h("a", { class: "button secondary", href: "teacher.html", style: "text-decoration:none" }, "See home page"),
@@ -246,7 +246,7 @@
     const secMsg = h("p", { class: "status" });
     container.appendChild(h("div", { class: "card" },
       h("h2", { class: "section-title" }, "Teacher Area Sections"),
-      h("p", { class: "help" }, "Choose how each section opens. “Tool bar” shows the tools across the top and opens the last one you used. “Buttons” or “List” opens a page of choices; press one to go to that tool, and use ‹ Back to return to the choices. Saved on this device."),
+      h("p", { class: "help" }, "Choose how each section opens. “Tool bar” shows the tools across the top and opens the last one you used. “Buttons” or “List” opens a page of choices; press one to go to that tool, and use ‹ Back to return to the choices. Saved to your website, so it's the same on every device you sign in on."),
       secRows, secMsg));
 
     container.appendChild(h("div", { class: "card" },

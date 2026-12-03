@@ -17,10 +17,10 @@
   function students() { try { const s = JSON.parse(localStorage.getItem(STUDENTS) || "null"); return s && Array.isArray(s.names) ? s.names : []; } catch { return []; } }
   function absent() { try { const s = JSON.parse(localStorage.getItem(STUDENTS) || "null"); return s && Array.isArray(s.absent) ? s.absent : []; } catch { return []; } }
   const snap = v => Math.round(v / SNAP) * SNAP;
-  const clampX = x => Math.max(0, Math.min(RW - DW, x)), clampY = y => Math.max(84, Math.min(RH - DH, y));
+  const clampX = (x, w) => Math.max(0, Math.min(RW - (w || DW), x)), clampY = (y, hh) => Math.max(84, Math.min(RH - (hh || DH), y));
 
   /* ---------- layouts ---------- */
-  const PRESETS = [["rows", "Rows"], ["pairs", "Pairs"], ["u", "U-shape"], ["horseshoe", "Two U's"]];
+  const PRESETS = [["rows", "Rows"], ["pairs", "Pairs"]];
   // group sizes: n desks in groups of `size` as even as can be (13 in 4s → 4, 3, 3, 3)
   function evenSizes(n, size) { const g = Math.max(1, Math.ceil(n / size)), base = Math.floor(n / g), extra = n % g; return Array.from({ length: g }, (_, i) => base + (i < extra ? 1 : 0)); }
   function parseSizes(txt) { return String(txt || "").split(/[^0-9]+/).map(Number).filter(x => x > 0 && x <= 12); }
@@ -38,6 +38,22 @@
     });
     return out;
   }
+  // long tables: `rows` rows of `perRow` tables, `seats` at each table, on one side (facing the front) or both sides.
+  // Seats shrink to fit the room when needed.
+  function tableLayout(rows, perRow, seats, both, top) {
+    const cols = both ? Math.ceil(seats / 2) : seats, depth = both && seats > 1 ? 2 : 1;
+    const gapMin = 28, availW = RW - 40, availH = RH - top - 12;
+    const w = Math.max(40, Math.min(DW, (availW - gapMin * (perRow + 1)) / (perRow * cols)));
+    const hh = Math.max(34, Math.min(DH, (availH - 14 * (rows - 1)) / (rows * depth)));
+    const tw = cols * w, th = depth * hh;
+    const gx = (RW - perRow * tw) / (perRow + 1), gy = rows > 1 ? Math.min(56, (availH - rows * th) / (rows - 0.4)) : 0;
+    const out = [];
+    for (let r = 0; r < rows; r++) for (let t = 0; t < perRow; t++) {
+      const x0 = gx + t * (tw + gx), y0 = top + r * (th + gy);
+      for (let s = 0; s < seats; s++) { const side = both ? Math.floor(s / cols) : 0, k = both ? s % cols : s; out.push({ x: x0 + k * w, y: y0 + side * hh, w, h: hh, table: r * perRow + t + 1 }); }
+    }
+    return out;
+  }
   function preset(c, kind, n, sizes) {
     n = n || Math.max(students().length, 12);
     const desks = [], add = (x, y, rot) => desks.push({ id: uid(), x: snap(clampX(x)), y: snap(clampY(y)), rot: rot || 0 });
@@ -52,15 +68,13 @@
       for (let i = 0; i < n; i++) { const p = Math.floor(i / 2), r = Math.floor(p / cols), k = p % cols; add(gx + k * (pw + gx) + (i % 2) * DW, top + r * (DH + gy)); }
     } else if (kind === "groups") {
       groupLayout(sizes && sizes.length ? sizes : evenSizes(n, 4), top).forEach(([x, y]) => add(x, y));
-    } else if (kind === "u" || kind === "horseshoe") {
-      const shape = (x0, w, y0, h, count) => {      // left side, back, right side
-        const side = Math.max(1, Math.round(count * h / (2 * h + w))), back = Math.max(1, count - side * 2);
-        for (let i = 0; i < side; i++) add(x0, y0 + i * (h - DH) / Math.max(1, side - 1), 0);
-        for (let i = 0; i < back; i++) add(x0 + DW + 6 + i * ((w - DW * 2 - 12 - DW) / Math.max(1, back - 1)), y0 + h - DH, 0);
-        for (let i = 0; i < count - side - back; i++) add(x0 + w - DW, y0 + i * (h - DH) / Math.max(1, count - side - back - 1), 0);
-      };
-      if (kind === "u") shape(40, RW - 80, top, RH - top - 20, n);
-      else { const outer = Math.ceil(n * 0.62); shape(30, RW - 60, top, RH - top - 16, outer); shape(250, RW - 500, top + 20, RH - top - 140, n - outer); }
+    } else if (kind === "tables") {
+      const t = sizes;     // { rows, perRow, seats, both }
+      tableLayout(t.rows, t.perRow, t.seats, t.both, top).forEach(p => {
+        const r1 = v => Math.round(v * 10) / 10, d = { id: uid(), x: r1(clampX(p.x, p.w)), y: r1(clampY(p.y, p.h)), rot: 0, table: p.table };
+        if (p.w < DW) d.w = Math.round(p.w * 10) / 10; if (p.h < DH) d.h = Math.round(p.h * 10) / 10;
+        desks.push(d);
+      });
     }
     c.desks = desks;
     const names = Object.values(c.seats); c.seats = {};
@@ -115,9 +129,10 @@
       tools.append(...[h("span", { class: "sc-l" }, "Start from"), PRESETS.map(([k, l]) => h("button", { type: "button", class: "small-btn", onclick: () => { if (c.desks.length && !confirm("Replace the desks with this layout? Seated students are kept in order.")) return; preset(c, k, +count.value || 12); save(); draw(); } }, l)),
         h("label", { class: "sc-count" }, count, " desks"),
         groupsControl(c, count),
+        tablesControl(c),
         h("button", { type: "button", class: "small-btn", onclick: () => { const d = { id: uid(), x: snap(RW / 2 - DW / 2), y: snap(RH - DH - 30), rot: 0 }; c.desks.push(d); selDesk = d.id; save(); draw(); } }, "+ Add desk"),
         selDesk ? [h("button", { type: "button", class: "small-btn", onclick: () => rotate(c, 90) }, "↻ Turn"),
-          h("button", { type: "button", class: "small-btn", onclick: () => { const d = c.desks.find(x => x.id === selDesk); if (!d) return; const n = { id: uid(), x: snap(clampX(d.x + DW + 8)), y: d.y, rot: d.rot }; c.desks.push(n); selDesk = n.id; save(); draw(); } }, "⧉ Copy desk"),
+          h("button", { type: "button", class: "small-btn", onclick: () => { const d = c.desks.find(x => x.id === selDesk); if (!d) return; const n = { id: uid(), x: snap(clampX(d.x + (d.w || DW) + 8, d.w)), y: d.y, rot: d.rot }; if (d.w) n.w = d.w; if (d.h) n.h = d.h; c.desks.push(n); selDesk = n.id; save(); draw(); } }, "⧉ Copy desk"),
           h("button", { type: "button", class: "small-btn danger", onclick: () => removeDesk(c) }, "Delete desk")] : h("span", { class: "help" }, "Drag desks to move them. Click a desk to turn, copy or delete it.")].flat(2).filter(Boolean));
     } else {
       tools.append(
@@ -141,12 +156,13 @@
     const away = absent();
     c.desks.forEach((d, i) => {
       const who = c.seats[d.id];
-      const el = h("div", { class: "sc-desk" + (d.id === selDesk ? " sel" : "") + (who ? " full" : "") + (who && away.includes(who) ? " away" : "") + (pickName ? " target" : ""), "data-desk": d.id,
-        style: { left: pctX(d.x), top: pctY(d.y), transform: `rotate(${d.rot || 0}deg)` }, title: who || "Empty desk" },
+      const el = h("div", { class: "sc-desk" + (d.w && d.w < 80 ? " narrow" : "") + (d.table ? " in-table" : "") + (d.id === selDesk ? " sel" : "") + (who ? " full" : "") + (who && away.includes(who) ? " away" : "") + (pickName ? " target" : ""), "data-desk": d.id,
+        style: Object.assign({ left: pctX(d.x), top: pctY(d.y), transform: `rotate(${d.rot || 0}deg)` }, d.w ? { width: (d.w / RW * 100) + "%" } : null, d.h ? { height: (d.h / RH * 100) + "%" } : null),
+        title: (who || "Empty desk") + (d.table ? ` · table ${d.table}` : "") },
         h("span", { class: "sc-num" }, String(i + 1)),
         who ? h("span", { class: "sc-name", "data-name": who, style: { transform: `rotate(${-(d.rot || 0)}deg)` } }, short(who)) : h("span", { class: "sc-empty" }, mode === "seat" ? "empty" : ""));
       if (mode === "layout") {
-        dragThing(el, (x, y) => { d.x = snap(clampX(x)); d.y = snap(clampY(y)); el.style.left = pctX(d.x); el.style.top = pctY(d.y); }, moved => { if (!moved) { selDesk = d.id === selDesk ? null : d.id; } save(); draw(); }, d);
+        dragThing(el, (x, y) => { d.x = snap(clampX(x, d.w)); d.y = snap(clampY(y, d.h)); el.style.left = pctX(d.x); el.style.top = pctY(d.y); }, moved => { if (!moved) { selDesk = d.id === selDesk ? null : d.id; } save(); draw(); }, d);
       } else {
         el.addEventListener("click", () => { if (pickName) { seat(c, pickName, d.id); pickName = null; save(); draw(); } });
         const nm = el.querySelector(".sc-name");
@@ -160,6 +176,7 @@
     sideEl = h("div", { class: "sc-side", "data-drop": "side" },
       h("h3", null, mode === "seat" ? `Not seated (${left.length})` : "Students"),
       mode === "seat" ? h("p", { class: "help" }, "Drag a name onto a desk — or click a name, then click a desk. Drag a seated name here to take it out.") : h("p", { class: "help" }, "Switch to “Seat students” to place them."),
+      left.length > 6 ? listSearch("seating", () => sideEl, ".sc-chip", { cls: "sc-search" }) : null,
       h("div", { class: "sc-list" }, left.map(n => {
         const chip = h("span", { class: "sc-chip" + (pickName === n ? " picked" : "") + (away.includes(n) ? " away" : ""), tabindex: "0", "data-name": n }, n);
         if (mode === "seat") { dragName(chip, n, null); chip.addEventListener("keydown", e => { if (e.key === "Enter") { pickName = pickName === n ? null : n; draw(); } }); }
@@ -171,8 +188,8 @@
       if (!selDesk || !root.isConnected || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
       const d = c.desks.find(x => x.id === selDesk); if (!d) return;
       const step = e.shiftKey ? 40 : SNAP;
-      if (e.key === "ArrowLeft") d.x = clampX(d.x - step); else if (e.key === "ArrowRight") d.x = clampX(d.x + step);
-      else if (e.key === "ArrowUp") d.y = clampY(d.y - step); else if (e.key === "ArrowDown") d.y = clampY(d.y + step);
+      if (e.key === "ArrowLeft") d.x = clampX(d.x - step, d.w); else if (e.key === "ArrowRight") d.x = clampX(d.x + step, d.w);
+      else if (e.key === "ArrowUp") d.y = clampY(d.y - step, d.h); else if (e.key === "ArrowDown") d.y = clampY(d.y + step, d.h);
       else if (e.key === "Delete" || e.key === "Backspace") { removeDesk(c); return; } else if (e.key === "r" || e.key === "R") { rotate(c, 90); return; } else return;
       e.preventDefault(); save(); draw();
     }; else document.onkeydown = null;
@@ -240,6 +257,26 @@
     document.body.classList.add("tp-printing", "sc-printing");
     const done = () => { document.body.classList.remove("tp-printing", "sc-printing"); window.removeEventListener("afterprint", done); };
     window.addEventListener("afterprint", done); setTimeout(() => window.print(), 50);
+  }
+
+  // Long tables: rows × tables per row × seats per table (one side, or both sides of the table)
+  let T = { rows: 3, perRow: 2, seats: 4, both: false };
+  function tablesControl(c) {
+    const num = (k, min, max, label) => h("label", { class: "sc-tnum" }, h("input", { type: "number", class: "cr-num", min: String(min), max: String(max), value: String(T[k]), "aria-label": label,
+      oninput: e => { const v = Math.round(+e.target.value); if (v >= min && v <= max) { T[k] = v; note(); } } }), " " + label);
+    const info = h("span", { class: "help sc-ginfo" });
+    const note = () => { const n = T.rows * T.perRow * T.seats, need = students().length; info.textContent = `${T.rows * T.perRow} table${T.rows * T.perRow === 1 ? "" : "s"} · ${n} seats` + (need > n ? ` — ${need - n} short for your class` : ""); };
+    const side = h("select", { class: "pl-select", "aria-label": "Seats on", onchange: e => { T.both = e.target.value === "both"; note(); } },
+      h("option", { value: "one", selected: T.both ? null : true }, "Seats on one side"), h("option", { value: "both", selected: T.both ? true : null }, "Seats on both sides"));
+    const make = () => {
+      if (c.desks.length && !confirm("Replace the desks with these tables? Seated students are kept in order.")) return;
+      preset(c, "tables", 0, T); save(); draw();
+      if (msgEl) msgEl.textContent = `${T.rows * T.perRow} tables with ${T.seats} seats each. Drag any seat to move it.`;
+    };
+    note();
+    return h("span", { class: "sc-groups sc-tables" }, h("span", { class: "sc-l" }, "Long tables"),
+      num("rows", 1, 8, "rows"), num("perRow", 1, 6, "tables per row"), num("seats", 1, 16, "seats per table"), side,
+      h("button", { type: "button", class: "small-btn", onclick: make }, "Make tables"), info);
   }
 
   // Groups: all the same size, or mixed sizes typed in (e.g. 4, 4, 3, 5) — and add one more group

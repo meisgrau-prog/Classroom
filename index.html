@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign In – Rabbi Eisgrau</title>
-  <link rel="stylesheet" href="style.css?v=20261261">
-  <script src="data.js?v=20261261"></script>
-  <script src="common.js?v=20261261"></script>
+  <link rel="stylesheet" href="style.css?v=20261266">
+  <script src="data.js?v=20261266"></script>
+  <script src="common.js?v=20261266"></script>
   <script>document.documentElement.classList.add("hp-wait"); setTimeout(() => document.documentElement.classList.remove("hp-wait"), 4000);</script>
 </head>
 <body class="landing-body" data-page="signin">
@@ -80,10 +80,6 @@
       </section>
       <form class="hp-card" id="signin-form" autocomplete="on">
         <h2>Sign in</h2>
-        <div class="hp-tabs hidden" role="tablist" aria-label="I am a">
-          <button type="button" role="tab" class="hp-tab" data-role="parent" aria-selected="true">Parent</button>
-          <button type="button" role="tab" class="hp-tab" data-role="teacher" aria-selected="false">Teacher</button>
-        </div>
         <p class="hp-sub" id="signin-sub">Enter the class password.</p>
         <input type="email" id="si-email" class="hidden" placeholder="Email" autocomplete="username" aria-label="Email">
         <input type="password" id="si-pass" placeholder="Password" autocomplete="current-password" aria-label="Password" required>
@@ -95,7 +91,6 @@
           <a href="parents.html#signup">Create a parent profile</a>
         </div>
         <a class="hp-open hidden" id="si-open" href="parents.html">Go to the Parent Portal →</a>
-        <button type="button" class="hp-role-link hidden" id="si-role-link"></button>
       </form>
     </main>
     <footer class="hp-foot">© <span data-teacher>Rabbi Eisgrau</span></footer>
@@ -103,7 +98,7 @@
   <script>
     // Settings → Website Home Page (with a live preview inside the Teacher Area)
     const PREVIEW = /[?&]preview=1/.test(location.search);
-    const ACCENTS = { navy: ["#14213d", "#fff"], gold: ["#c9a96a", "#14213d"], green: ["#2f6f4f", "#fff"], burgundy: ["#7d2635", "#fff"], blue: ["#1d4ed8", "#fff"] };
+    const ACCENTS = { navy: ["var(--navy)", "#fff"], gold: ["var(--gold-2)", "var(--navy)"], green: ["#2f6f4f", "#fff"], burgundy: ["#7d2635", "#fff"], blue: ["#1d4ed8", "#fff"] };
     const DEF_BLURB = document.querySelector(".hp-blurb").textContent;
     function applyHomePage(c) {
       let H = (c && c.settings && c.settings.home) || {}, photoData = "";
@@ -123,7 +118,7 @@
       scene.classList.toggle("hidden", kind !== "drawing");
       photo.style.backgroundImage = kind === "photo" ? `url("${photoData || H.photo}")` : "";
       photo.classList.toggle("show", kind === "photo");
-      bg.style.background = kind === "color" ? (H.color || "#14213d") : "";
+      bg.style.background = kind === "color" ? (!H.color || H.color.toLowerCase() === "#14213d" ? "var(--navy)" : H.color) : "";   // the default color follows the website colors
       document.body.classList.toggle("hp-still", H.motion === false);
       q(".home-tint").style.opacity = String(H.dim == null ? 1 : H.dim);
       const main = q(".hp-main"); main.classList.toggle("lay-left", H.layout === "left"); main.classList.toggle("lay-center", H.layout === "center");
@@ -142,32 +137,19 @@
       const pa = c && c.settings.parentAccounts, lock = c && c.settings.siteLock;
       const profiles = !!(pa && pa.on && pa.apiKey);
       const open = c && !profiles && !(lock && lock.on && lock.hash);
-      let role = "parent";
-      function setRole(r) {
-        role = r;
-        document.querySelectorAll(".hp-tab").forEach(t => t.setAttribute("aria-selected", t.dataset.role === r ? "true" : "false"));
-        const parent = r === "parent";
-        $("si-email").classList.toggle("hidden", !(parent && profiles));
-        $("si-parent-links").classList.toggle("hidden", !(parent && profiles));
-        $("si-open").classList.toggle("hidden", !(parent && open));
-        $("si-pass").classList.toggle("hidden", parent && open);
-        $("si-btn").classList.toggle("hidden", parent && open);
-        document.querySelector(".hp-remember").classList.toggle("hidden", parent && open);
-        $("signin-sub").textContent = !parent ? "Enter your teacher password."
-          : open ? "The Parent Portal is open — no password needed."
-          : profiles ? "Sign in with your email and password." : "Enter the class password.";
-        $("si-msg").textContent = "";
-        // No Parent/Teacher switch. With a class password there's one box — the teacher's
-        // password works there too. With parent profiles (email + password) or an open
-        // Parent Portal, a small link at the bottom opens the teacher sign-in.
-        document.querySelector(".hp-tabs").classList.add("hidden");
-        $("si-role-link").classList.toggle("hidden", !(profiles || open));
-        $("si-role-link").textContent = parent ? "Teacher sign-in" : "← Back to parent sign-in";
-        $("si-email").placeholder = "Email";
-        (parent && profiles ? $("si-email") : $("si-pass")).focus();
-      }
-      $("si-role-link").addEventListener("click", () => setRole(role === "parent" ? "teacher" : "parent"));
-      document.querySelectorAll(".hp-tab").forEach(t => t.addEventListener("click", () => setRole(t.dataset.role)));
+      // One sign-in for everyone — nothing about teachers here. Whoever signs in is decided by
+      // what's typed: the teacher's password opens the Teacher Area (with or without an email);
+      // a parent's email + password (or the class password) opens the Parent Portal.
+      $("si-email").classList.toggle("hidden", !profiles);
+      $("si-parent-links").classList.toggle("hidden", !profiles);
+      $("si-open").classList.toggle("hidden", !open);
+      $("si-pass").classList.toggle("hidden", !!open);
+      $("si-btn").classList.toggle("hidden", !!open);
+      document.querySelector(".hp-remember").classList.toggle("hidden", !!open);
+      $("signin-sub").textContent = open ? "The Parent Portal is open — no password needed."
+        : profiles ? "Sign in with your email and password." : "Enter the class password.";
+      $("si-email").placeholder = "Email";
+      (profiles ? $("si-email") : $("si-pass")).focus();
       form.addEventListener("submit", async e => {
         e.preventDefault();
         msg.textContent = "";
@@ -176,19 +158,21 @@
         if (!(window.crypto && crypto.subtle)) { msg.textContent = "Please open this site with https:// at the start of the address."; return; }
         btn.disabled = true; btn.textContent = "Signing in…";
         try {
-          if (role === "parent" && email && profiles) {                                   // parent with a profile
-            await ParentAccounts.signIn(pa.apiKey, email, pw, remember);
-            location.href = "parents.html"; return;
-          }
-          if (teacherLock && teacherLock.salt) {                     // teacher password?
+          if (teacherLock && teacherLock.salt) {                     // the teacher's password? (checked first, whatever email is typed)
             let ok = false; try { ok = await teacherPasswordOK(teacherLock, pw); } catch {}
-            if (ok) { store("classroom_teacher_unlocked", teacherLock.salt, remember); rememberPortalKey(ok, remember); location.href = "teacher.html"; return; }
+            if (ok) { store("classroom_teacher_unlocked", teacherLock.salt, remember); rememberPortalKey(ok, remember); await teacherFirebaseSignIn(pw); location.href = "teacher.html"; return; }
+          }
+          let parentErr = null;
+          if (email && profiles) {                                   // a parent with a profile
+            try { await ParentAccounts.signIn(pa.apiKey, email, pw, remember); location.href = "parents.html"; return; }
+            catch (err) { parentErr = err; }
           }
           if (lock && lock.hash && !profiles) {                       // class password?
             const h = await hashSitePassword(pw, lock.salt, lock.iterations);
             if (h === lock.hash) { store("classroom_site_unlocked", h, remember); location.href = "parents.html"; return; }
           }
-          msg.textContent = role === "parent" && profiles && !email ? "Please type your email too." : "That password isn't right. Please try again.";
+          if (parentErr) throw parentErr;
+          msg.textContent = profiles && !email ? "Please type your email too." : "That password isn't right. Please try again.";
           $("si-pass").select();
         } catch (err) {
           msg.textContent = err.message || "That password isn't right. Please try again.";
@@ -201,7 +185,6 @@
         img.src = "signin-photo.jpg";
       }
       addPasswordToggles(document);
-      setRole("parent");
       document.documentElement.classList.remove("hp-wait");     // show the sign-in box now that it's set up (no flash of the wrong one)
     })();
   </script>

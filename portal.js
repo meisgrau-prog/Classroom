@@ -894,8 +894,25 @@ function lockControls() {
   status();
 }
 
+function siteColors() {
+  const box = $("site-colors"); if (!box) return;
+  box.innerHTML = "";
+  const cur = content.settings.theme || "navy";
+  SITE_THEMES.forEach(([k, label, c1, c2, c3]) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "st-swatch"; b.setAttribute("aria-pressed", k === cur ? "true" : "false");
+    b.innerHTML = `<span class="st-dots" aria-hidden="true"><i style="background:${c1}"></i><i style="background:${c2}"></i><i style="background:${c3}"></i></span>`;
+    b.appendChild(document.createTextNode(label));
+    b.onclick = () => {
+      content.settings.theme = k; changed(); applySiteTheme(k);
+      box.querySelectorAll(".st-swatch").forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+      const m = $("site-colors-msg"); if (m) { m.className = "status ok"; m.textContent = `✓ ${label} — you're seeing it now. Click Save & Publish to put it on the website for everyone.`; }
+    };
+    box.appendChild(b);
+  });
+}
 function settingsControls() {
   const name = $("set-name"), welcome = $("set-welcome");
+  applySiteTheme(content.settings.theme); siteColors();
   name.value = content.settings.teacherName || "";
   welcome.value = content.settings.welcome || "";
   const live = () => { applyNames(content.settings.teacherName || SITE.teacherName, content.settings.welcome); applyGrade(content.settings.grade); portalView(); homePreview(); };
@@ -1093,7 +1110,7 @@ function teacherGate() {
   const a = document.createElement("a"); a.href = "index.html"; a.textContent = "← Back to sign in"; foot.appendChild(a);
   showGate({
     title: "Teacher Area", sub: "Enter your Teacher Area password.",
-    check: async pw => { const t = await unlockWithPassword(pw); if (!t) return null; key = t; const lk = await fetchSiteLock(); return (lk && lk.salt) || "1"; },
+    check: async pw => { const t = await unlockWithPassword(pw); if (!t) return null; key = t; await teacherFirebaseSignIn(pw); const lk = await fetchSiteLock(); return (lk && lk.salt) || "1"; },
     storeKey: "classroom_teacher_unlocked",
     after: remember => saveToken(key, remember),
     footer: foot,
@@ -1101,6 +1118,7 @@ function teacherGate() {
   });
 }
 (async () => {
+  await teacherSessionReady;                               // signed in in another tab? then this one opens too
   const saved = readToken();
   if (saved) {
     try { await connect(saved); openEditor(); return; }
@@ -1125,6 +1143,7 @@ function askPasswordForKey() {
       e.preventDefault(); msg.textContent = "Checking…";
       const t = await unlockWithPassword(pw.value).catch(() => null);
       if (!t) { msg.textContent = "That password isn't right."; pw.select(); return; }
+      teacherFirebaseSignIn(pw.value);
       try { token = t.trim(); const repo = await gh(`/repos/${OWNER}/${REPO}`); branch = repo.default_branch || "main"; }
       catch (er) { msg.textContent = "Couldn't connect to GitHub: " + er.message; return; }
       saveToken(token, rem.checked); overlay.remove(); resolve(token);

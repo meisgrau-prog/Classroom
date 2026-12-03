@@ -11,12 +11,15 @@
     ["info", "Student Info", "StudentInfo", ["studentinfo.js"]],
     ["support", "Student Support", "StudentSupport", ["support.js"]],
     ["pdfjoin", "PDF Tools", "PdfJoiner", ["pdfjoin.js"]],
+    ["reports", "Reports", "Reports", ["transcript.js", "reports.js"]],
+    ["presenter", "Quiz Presenter", "QuizPresenter", ["presenter.js"]],
+    ["bubbles", "Bubble Sheets", "BubbleSheets", ["bubbles.js"]],
     ["attendance", "Attendance", "Attendance", ["attendance.js"]],
     ["seating", "Seating Chart", "SeatingChart", []]
   ];
   const CLASSROOM = [["students", "Students"], ["groups", "Group Maker"], ["number", "Random Number"], ["picker", "Random Student"], ["raffle", "Raffle"], ["prizes", "Prize Boxes"], ["timer", "Timer"]];
   const CLASS_LIST = ["classroom_students_v1"];
-  const RECORDS = ["teacher_seating_v1", "teacher_attendance_v1", "teacher_phone_log_v1", "teacher_gradebook_v1", "teacher_student_info_v1", "teacher_support_v1", "classroom_raffle_v1", "teacher_prizes_v1"];
+  const RECORDS = ["teacher_seating_v1", "teacher_attendance_v1", "teacher_phone_log_v1", "teacher_gradebook_v1", "teacher_student_info_v1", "teacher_support_v1", "classroom_raffle_v1", "teacher_prizes_v1", "teacher_reports_v1", "teacher_bubbles_v1", "teacher_presenter_v1"];
 
   const cache = {};
   async function get(path) {
@@ -79,6 +82,13 @@
       v.innerHTML = '<section id="classroom"></section><p class="tools-note">Your student lists, raffle tickets and prizes are saved only in this browser on this computer.</p>';
       main.appendChild(v);
     }
+    // the Teacher Area home page (dashboard) — in the full Teacher Tools and "everything" files
+    const withHome = kind === "teacher" && !one;
+    if (withHome) {
+      const hv = doc.createElement("div"); hv.className = "ol-view"; hv.dataset.view = "home"; hv.hidden = true;
+      hv.innerHTML = '<header class="ts-hero"><p class="ts-date" id="ts-date"></p><h1>Good <span id="ts-part">day</span>, <span data-teacher>' + esc(teacherName || "Teacher") + '</span></h1><p class="ts-lead">Here\'s your class at a glance.</p></header><div id="th-home"></div>';
+      main.insertBefore(hv, main.firstChild);
+    }
     const setView = doc.createElement("div"); setView.className = "ol-view"; setView.dataset.view = "settings"; setView.hidden = true; main.appendChild(setView);
 
     // styles (with the fonts) inside the file
@@ -96,13 +106,17 @@
       if (f === "sync.js" || f === "offline.js") { s.remove(); continue; }
       const n = doc.createElement("script"); n.textContent = `/* ${f} */\n` + safe(await get(f)); s.replaceWith(n);
     }
+    if (withHome) {
+      const gb = [...doc.querySelectorAll("script")].find(s => s.textContent.startsWith("/* gradebook.js */"));
+      const t = doc.createElement("script"); t.textContent = "/* teacherhome.js */\n" + safe(await get("teacherhome.js")); gb.after(t);
+    }
     // Classroom Tools' timer lives in timer.js
     if (kind === "teacher") {
       const cls = [...doc.querySelectorAll("script")].find(s => s.textContent.startsWith("/* classroom.js */"));
       const t = doc.createElement("script"); t.textContent = "/* timer.js */\n" + safe(await get("timer.js")); cls.before(t);
     }
     // PDF Tools: the PDF libraries, inside the file
-    if (kind === "teacher" && (!one || key === "pdfjoin")) {
+    if (kind === "teacher" && (!one || key === "pdfjoin" || key === "bubbles")) {
       const pj = [...doc.querySelectorAll("script")].find(s => s.textContent.startsWith("/* pdfjoin.js */"));
       const add = (txt, type, id) => { const e = doc.createElement("script"); if (type) e.type = type; if (id) e.id = id; e.textContent = txt; pj.before(e); };
       add("/* pdf-lib */\n" + safe(await get("pdf-lib.min.js")));
@@ -116,7 +130,9 @@
     (withList ? CLASS_LIST : []).concat(withRecords ? RECORDS : []).forEach(k => { const v = localStorage.getItem(k); if (v != null) seed[k] = v; });
     const site = location.origin.startsWith("http") ? location.origin + location.pathname.replace(/[^/]*$/, "") : "https://www.reisgrau.com/";
     const first = doc.createElement("script");
-    first.textContent = `window.OFFLINE_COPY = ${JSON.stringify({ site, page: kind, tools: one && kind === "classroom" ? [key] : null, built: new Date().toISOString().slice(0, 10) })};
+    let siteTheme = "navy"; try { siteTheme = localStorage.getItem("site_theme") || "navy"; } catch {}
+    first.textContent = `try { if (${JSON.stringify(siteTheme)} !== "navy") document.documentElement.dataset.siteTheme = ${JSON.stringify(siteTheme)}; localStorage.setItem("site_theme", ${JSON.stringify(siteTheme)}); } catch (e) {}
+window.OFFLINE_COPY = ${JSON.stringify({ site, page: kind, tools: one && kind === "classroom" ? [key] : null, built: new Date().toISOString().slice(0, 10) })};
 (function () { const seed = ${JSON.stringify(seed).replace(/</g, "\\u003c")}; try { Object.keys(seed).forEach(k => { if (localStorage.getItem(k) == null) localStorage.setItem(k, seed[k]); }); } catch (e) {} })();`;
     doc.head.querySelector("script").before(first);
     const names = doc.createElement("script");
@@ -138,6 +154,7 @@
     navEl.querySelectorAll(".ts-item").forEach(a => {
       const p = (a.getAttribute("href") || "").split("#")[0];
       if (p === page) a.dataset.view = "main";
+      else if (withHome && p === "teacher.html") { a.dataset.view = "home"; a.classList.remove("active"); a.removeAttribute("aria-current"); }
       else if (everything && p === "classroom.html") { a.dataset.view = "classroom"; a.classList.remove("active"); a.removeAttribute("aria-current"); }
       else if (a !== setItem) a.remove();
     });
@@ -199,7 +216,7 @@
   function addButton() {
     if (!/teacher-tools\.html|classroom\.html/.test(location.pathname)) return;
     const bar = document.querySelector(".tn-bar"); if (!bar || bar.querySelector(".ol-btn")) return;
-    const b = document.createElement("button"); b.type = "button"; b.className = "tn-btn ol-btn"; b.title = "Download these tools as a file that works without internet";
+    const b = document.createElement("button"); b.type = "button"; b.className = "tn-btn ol-btn"; b.title = "Download these tools as a file that works without internet"; b.setAttribute("aria-label", "Download for offline");
     b.innerHTML = '<span aria-hidden="true">⬇</span><span>Download for offline</span>'; b.onclick = dialog;
     bar.appendChild(b);
   }

@@ -462,7 +462,8 @@
       h("tbody", null, names.map(s => h("tr", null,
         h("th", null, h("button", { type: "button", class: "gb-link", onclick: () => studentDetail(s, from, to) }, s)),
         shown.map(c => { const x = score(c, s, from, to); return h("td", { class: "gb-c gb-go " + tone(x.p), title: `Open ${c.name} for ${s} in Enter Grades`, onclick: () => goGrid(c, s, from, to) }, x.text); })))));
-    p.appendChild(h("div", { class: "card gb-scroll" }, h("h3", null, "Students ", h("small", { class: "help" }, `${fmt(from, { month: "short", day: "numeric" })} – ${fmt(to, { month: "short", day: "numeric", year: "numeric" })}`)), table,
+    p.appendChild(h("div", { class: "card gb-scroll" }, h("h3", null, "Students ", h("small", { class: "help" }, `${fmt(from, { month: "short", day: "numeric" })} – ${fmt(to, { month: "short", day: "numeric", year: "numeric" })}`)),
+      names.length > 6 ? listSearch("gb-dash", table, "tbody tr", { name: "th" }) : null, table,
       h("p", { class: "help" }, `Green ≥ ${G.settings.good}% · gold ≥ ${G.settings.ok}% · red below. Click a grade to open it in Enter Grades; click a name for details.`)));
   }
   // copy text (tab-separated → pastes into Excel / Google Sheets as cells)
@@ -559,7 +560,29 @@
     });
     if (c.better !== "text") body.appendChild(h("tr", { class: "gb-foot" }, h("th", { class: "gb-name" }, "Class average"), dates.map((d, ci) => h("td", { "data-cavg": ci })), h("td")));
     grid.appendChild(body);
-    p.appendChild(h("div", { class: "card gb-scroll gb-gridcard" }, grid,
+    // find a student: jumps to their row (rows aren't hidden, so filling and pasting never skip anyone)
+    let gbFind = null;
+    if (names.length > 6) {
+      const dlId = "gb-find-names";
+      const inp = h("input", { type: "search", class: "si-search", list: dlId, placeholder: "🔍 Find a student…", "aria-label": "Find a student", autocomplete: "off" });
+      const miss = h("span", { class: "gb-find-msg", "aria-live": "polite" });
+      const jump = () => {
+        const v = inp.value.trim().toLowerCase(); if (!v) return false;
+        const exact = names.findIndex(s => s.toLowerCase() === v), some = names.map((s, i) => [s, i]).filter(([s]) => s.toLowerCase().includes(v));
+        const r = exact >= 0 ? exact : some.length === 1 ? some[0][1] : -1;
+        if (r < 0) { miss.textContent = some.length ? `${some.length} students match — keep typing.` : "No student matches."; return false; }
+        miss.textContent = ""; inp.value = "";
+        const empty = dates.findIndex(d => (getV(c.id, sk, d, names[r]) || "") === "");
+        Grid.go(r, empty >= 0 ? empty : 0);
+        const row = grid.querySelectorAll("tbody tr")[r];
+        if (row) { row.scrollIntoView({ block: "center", behavior: "smooth" }); row.classList.remove("gb-flash"); void row.offsetWidth; row.classList.add("gb-flash"); }
+        return true;
+      };
+      inp.addEventListener("input", () => { if (names.some(s => s.toLowerCase() === inp.value.trim().toLowerCase())) jump(); else miss.textContent = ""; });
+      inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); jump(); } e.stopPropagation(); });
+      gbFind = h("div", { class: "gb-find" }, inp, h("datalist", { id: dlId }, names.map(s => h("option", { value: s }))), miss);
+    }
+    p.appendChild(h("div", { class: "card gb-scroll gb-gridcard" }, gbFind, grid,
       h("p", { class: "help" }, "Click a cell and type. Arrow keys / Enter / Tab move. Drag the gold square at a cell's corner to copy it down or across (double-click it to fill down). Shift-click or drag to select; Ctrl+C / Ctrl+V copy and paste with Excel; Delete clears.")));
     Grid.mount(grid, { names, dates, c, sk });
     if (view.focus) {          // came from the dashboard: select that student's latest grade

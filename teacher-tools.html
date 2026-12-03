@@ -5,13 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Teacher Tools – Rabbi Eisgrau</title>
-  <link rel="stylesheet" href="style.css?v=20261261">
-  <script src="data.js?v=20261261"></script>
-  <script src="common.js?v=20261261"></script>
-  <script src="sync.js?v=20261261"></script>
-  <script src="undo.js?v=20261261"></script>
-  <script src="sections.js?v=20261261"></script>
-  <script src="offline.js?v=20261261"></script>
+  <link rel="stylesheet" href="style.css?v=20261266">
+  <script src="data.js?v=20261266"></script>
+  <script src="common.js?v=20261266"></script>
+  <script src="sync.js?v=20261266"></script>
+  <script src="undo.js?v=20261266"></script>
+  <script src="sections.js?v=20261266"></script>
+  <script src="offline.js?v=20261266"></script>
 </head>
 <body class="portal tshell" data-page="tools">
   <aside class="ts-side">
@@ -28,6 +28,9 @@
       <button type="button" data-tool="gradebook" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>Gradebook</button>
       <button type="button" data-tool="info" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2.5"/><path d="M5 17c.6-2 2.1-3 4-3s3.4 1 4 3M15 9h3M15 13h3"/></svg>Student Info</button>
       <button type="button" data-tool="support" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/><path d="M8 12h2l1.5-3 2 6 1.5-3h1.5"/></svg>Student Support</button>
+      <button type="button" data-tool="reports" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6M9 9h2"/></svg>Reports</button>
+      <button type="button" data-tool="presenter" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/><path d="M7 8h4M7 11h2"/><circle cx="16" cy="10" r="2.2"/></svg>Quiz Presenter</button>
+      <button type="button" data-tool="bubbles" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="9" cy="8" r="1.6" fill="currentColor"/><circle cx="15" cy="8" r="1.6"/><circle cx="9" cy="13" r="1.6"/><circle cx="15" cy="13" r="1.6" fill="currentColor"/><path d="M8 17.5h8"/></svg>Bubble Sheets</button>
       <button type="button" data-tool="pdfjoin" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3H7a2 2 0 0 0-2 2v10"/><path d="M13 3v4h4"/><path d="M17 7v1"/><path d="M9 9h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/><path d="M10 15h4M12 13v4"/></svg>PDF Tools</button>
       <span class="tt-glider" aria-hidden="true"></span>
     </nav>
@@ -38,18 +41,24 @@
     <section id="gradebook" class="hidden"></section>
     <section id="info" class="hidden"></section>
     <section id="support" class="hidden"></section>
+    <section id="reports" class="hidden"></section>
+    <section id="presenter" class="hidden"></section>
+    <section id="bubbles" class="hidden"></section>
     <section id="pdfjoin" class="hidden"></section>
   </div>
-  <script src="phonelog.js?v=20261261"></script>
-  <script src="gradebook.js?v=20261261"></script>
-  <script src="classroom.js?v=20261261"></script>
-  <script src="studentinfo.js?v=20261261"></script>
-  <script src="support.js?v=20261261"></script>
-  <script src="pdfjoin.js?v=20261261"></script>
-  <script src="transcript.js?v=20261261"></script>
-  <script src="attendance.js?v=20261261"></script>
-  <script src="seating.js?v=20261261"></script>
-  <script src="profile.js?v=20261261"></script>
+  <script src="phonelog.js?v=20261266"></script>
+  <script src="gradebook.js?v=20261266"></script>
+  <script src="classroom.js?v=20261266"></script>
+  <script src="studentinfo.js?v=20261266"></script>
+  <script src="support.js?v=20261266"></script>
+  <script src="pdfjoin.js?v=20261266"></script>
+  <script src="transcript.js?v=20261266"></script>
+  <script src="reports.js?v=20261266"></script>
+  <script src="presenter.js?v=20261266"></script>
+  <script src="bubbles.js?v=20261266"></script>
+  <script src="attendance.js?v=20261266"></script>
+  <script src="seating.js?v=20261266"></script>
+  <script src="profile.js?v=20261266"></script>
   <script>
     // the tools on this page (an offline copy may have fewer)
     const TOOLS = [...document.querySelectorAll(".tt-switch button")].map(b => b.dataset.tool);
@@ -66,7 +75,9 @@
       g.style.width = on.offsetWidth + "px"; g.style.height = on.offsetHeight + "px";
       g.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`;
       if (!animate) { g.offsetWidth; g.style.transition = ""; }
-      on.scrollIntoView({ block: "nearest", inline: "center", behavior: animate ? "smooth" : "auto" });
+      // center the chosen tool in the bar — sideways only, never scroll the page
+      const left = on.offsetLeft - (sw.clientWidth - on.offsetWidth) / 2;
+      if (sw.scrollWidth > sw.clientWidth) sw.scrollTo({ left: Math.max(0, left), behavior: animate ? "smooth" : "auto" });
     }
     function tool(name, animate) {
       document.querySelectorAll(".tt-switch button").forEach(b => b.setAttribute("aria-selected", b.dataset.tool === name ? "true" : "false"));
@@ -80,6 +91,9 @@
       if (name === "profile") StudentProfile.open(document.getElementById("profile"));
       if (name === "attendance") Attendance.open(document.getElementById("attendance"));
       if (name === "seating") SeatingChart.open(document.getElementById("seating"));
+      if (name === "reports" && window.Reports) Reports.open(document.getElementById("reports"));
+      if (name === "presenter" && window.QuizPresenter) QuizPresenter.open(document.getElementById("presenter"));
+      if (name === "bubbles" && window.BubbleSheets) BubbleSheets.open(document.getElementById("bubbles"));
       if (name === "pdfjoin" && !pjOpen) { PdfJoiner.open(document.getElementById("pdfjoin")); pjOpen = true; }
       if (name === "gradebook" && !gbOpen) { Gradebook.open(document.getElementById("gradebook")); gbOpen = true; }
       try { localStorage.setItem("teacher_tools_last", name); } catch {}
@@ -91,7 +105,13 @@
     document.querySelectorAll(".tt-switch button").forEach(b => b.addEventListener("click", () => { if (b.getAttribute("aria-selected") !== "true") tool(b.dataset.tool, true); }));
     const tab = location.hash.slice(1);
     const SUB = ["follow", "history", "students", "log", "settings"];
-    const DESC = { profile: "Everything about one student — grades, calls, support, info — and a printable transcript", phonelog: "Log calls, emails and follow-ups with families", gradebook: "Enter grades, see the dashboard, download Excel", info: "Birthdays, parents, phone numbers and more", support: "What you did to help each student — and if it worked", pdfjoin: "Join PDFs, or split and rearrange pages", attendance: "Present, absent, late or excused — any day, month view and totals", seating: "Lay out the desks and drag students into their seats" };
+    // a link like teacher-tools.html#attendance: open that tool at the top of the page (not jumped down to it)
+    if (TOOLS.includes(tab) || SUB.includes(tab)) {
+      try { history.scrollRestoration = "manual"; } catch {}
+      const top = () => { if (scrollY > 0 && scrollY < 600) window.scrollTo(0, 0); };
+      requestAnimationFrame(top); window.addEventListener("load", () => setTimeout(top, 0), { once: true });
+    }
+    const DESC = { profile: "Everything about one student — grades, calls, support, info — and a printable transcript", phonelog: "Log calls, emails and follow-ups with families", gradebook: "Enter grades, see the dashboard, download Excel", info: "Birthdays, parents, phone numbers and more", support: "What you did to help each student — and if it worked", pdfjoin: "Join PDFs, or split and rearrange pages", reports: "PTA sheets, report cards and transcripts — your header, your choices", presenter: "Multiple-choice questions on the board — tap an answer and it's checked", bubbles: "Print answer sheets, scan them, and they're marked for you", attendance: "Present, absent, late or excused — any day, month view and totals", seating: "Lay out the desks and drag students into their seats" };
     TeacherSections.init({
       id: "tools", title: "Teacher Tools",
       items: [...document.querySelectorAll(".tt-switch button")].map(b => ({ key: b.dataset.tool, label: b.textContent.trim(), icon: b.querySelector("svg").outerHTML, desc: DESC[b.dataset.tool] })),

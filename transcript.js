@@ -149,6 +149,16 @@
     return section("Student Support", list.length ? `${list.length} entr${list.length === 1 ? "y" : "ies"} · ${worked.length} worked` : null, kids);
   }
 
+  /* ---------- Goals & progress (Student Support) ---------- */
+  function goalsData(name) { const S = read("teacher_support_v1") || {}; return (S.goals || {})[name] || {}; }
+  function goalsSection(name, notes) {
+    const g = goalsData(name);
+    const rows = [["goal", "Goals"], ["how", "How we'll get there"], ["successes", "Successes"]].concat(notes ? [["notes", "Notes"]] : []).filter(([k]) => (g[k] || "").trim());
+    if (!rows.length) return section("Goals & Progress", null, h("p", { class: "tp-empty" }, "No goals have been written for this student yet."));
+    return section("Goals & Progress", g.updated ? "updated " + fmtDate(g.updated) : null,
+      h("dl", { class: "tp-dl tp-goals" }, rows.map(([k, l]) => [h("dt", null, l), h("dd", { style: { whiteSpace: "pre-wrap" } }, g[k].trim())])));
+  }
+
   /* ---------- Attendance ---------- */
   const ATT = { P: "Present", A: "Absent", L: "Late", E: "Excused" };
   function attendanceData(name, from, to) {
@@ -185,7 +195,7 @@
   }
 
   /* ---------- one student's report ---------- */
-  const SECTIONS = [["info", "Student information"], ["grades", "Grades"], ["gradesDetail", "Every grade (detail)"], ["attendance", "Attendance"], ["calls", "Parent contact log"], ["support", "Student support"]];
+  const SECTIONS = [["info", "Student information"], ["grades", "Grades"], ["gradesDetail", "Every grade (detail)"], ["attendance", "Attendance"], ["calls", "Parent contact log"], ["goals", "Goals & progress"], ["support", "Student support"]];
   function report(name, o) {
     const page = h("article", { class: "tp-page" });
     const tch = teacher(), gr = grade();
@@ -202,6 +212,7 @@
     if (o.grades || o.gradesDetail) page.appendChild(gradesSection(name, o.from, o.to, !!o.gradesDetail));
     if (o.attendance) page.appendChild(attendanceSection(name, o.from, o.to, o.notes));
     if (o.calls) page.appendChild(callsSection(name, o.from, o.to, o.notes));
+    if (o.goals) page.appendChild(goalsSection(name, o.notes));
     if (o.support) page.appendChild(supportSection(name, o.from, o.to, o.notes));
     page.appendChild(h("footer", { class: "tp-foot" }, h("span", null, o.notes ? "Confidential — for school use" : "Prepared for the family"), h("span", null, tch ? "Prepared by " + tch : "")));
     return page;
@@ -273,7 +284,7 @@
   const TOOL_PRINT = {
     phonelog: { title: "Parent Contact Report", sections: ["calls"] },
     gradebook: { title: "Grade Report", sections: ["grades", "gradesDetail"], summary: true },
-    support: { title: "Student Support Report", sections: ["support"] },
+    support: { title: "Student Support Report", sections: ["goals", "support"] },
     info: { title: "Student Information", sections: ["info"], notes: false },
     attendance: { title: "Attendance Report", sections: ["attendance"], summary: true }
   };
@@ -287,5 +298,5 @@
   }
   document.addEventListener("DOMContentLoaded", () => { addPrintButtons(); new MutationObserver(addPrintButtons).observe(document.body, { childList: true, subtree: true }); });
 
-  window.TeacherPrint = { attendanceData, attendanceSection, dialog, report, printPages, infoSection, gradesSection, callsSection, supportSection, gradeData, callsData, supportData, infoData, students, absentToday, schoolYearStart, today, fmtDate, pretty, tone };
+  window.TeacherPrint = { classSummary, attendanceData, attendanceSection, dialog, report, printPages, infoSection, gradesSection, callsSection, supportSection, goalsSection, goalsData, gradeData, callsData, supportData, infoData, students, absentToday, schoolYearStart, today, fmtDate, pretty, tone };
 })();
