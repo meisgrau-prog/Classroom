@@ -154,7 +154,7 @@ function checkNewPassword(p1, p2) {
 const HTTPS_MSG = "Please open the portal with https:// at the start of the web address.";
 
 /* ---------------- sign in ---------------- */
-const SCREENS = ["signin", "keysignin", "setup", "changepw"];
+const SCREENS = ["pp-opening", "signin", "keysignin", "setup", "changepw"];
 function showOnly(id) { SCREENS.forEach(x => $(x).classList.toggle("hidden", x !== id)); }
 
 async function connect(t) {
@@ -1127,7 +1127,8 @@ function teacherGate() {
   if (location.hash === "#key") return;                    // backup sign-in with a GitHub key
   // (signed in to the Teacher Area always includes the key now, so this page opened above;
   //  anyone else gets the same Teacher Area sign-in as every teacher page)
-  if (await fetchSiteLock()) teacherGate();               // otherwise the first-time setup screen stays
+  if (await fetchSiteLock()) teacherGate();
+  else showOnly("signin");                                 // the first-time setup screen
 })();
 
 // Publishing needs the GitHub key; ask for the Teacher Area password only if this device doesn't have it yet.
@@ -1155,7 +1156,7 @@ addPasswordToggles(document);
 
 // Hidden backup: open the portal as …/portal.html#key to sign in with a GitHub key.
 function checkKeyHash() {
-  if (location.hash === "#key" && !$("signin").classList.contains("hidden")) showOnly("keysignin");
+  if (location.hash === "#key" && $("editor").classList.contains("hidden")) showOnly("keysignin");
 }
 checkKeyHash();
 window.addEventListener("hashchange", checkKeyHash);

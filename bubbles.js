@@ -41,13 +41,25 @@
     B.tests.unshift(t); B.cur = t.id; save(); return t;
   }
   // score from the answers and the key (so changing the key re-marks everything)
+  // a key entry or an answer can be one letter (a number), several (an array), or nothing; old sheets may say "M" (2+ filled)
+  const keySet = (t, q) => { const k = t.key[q]; return k == null ? [] : Array.isArray(k) ? k : [k]; };
+  const ansSet = a => a == null ? [] : Array.isArray(a) ? a : a === "M" ? ["M"] : [a];
+  const hasMark = (a, j) => Array.isArray(a) ? a.includes(j) : a === j;
+  // right or wrong: with "any", one bubble that is one of the right answers; with "all", exactly the right answers
+  function isRight(t, q, a) {
+    const k = keySet(t, q), m = ansSet(a);
+    if (!k.length || !m.length || m.includes("M")) return false;
+    if (k.length > 1 && t.multiRule === "all") return m.length === k.length && m.every(x => k.includes(x));
+    return m.length === 1 && k.includes(m[0]);
+  }
+  const keyTxt = (t, q) => keySet(t, q).map(j => SETS[t.set][j]).join("/");
   function score(t, s) {
     let right = 0, asked = 0;
-    for (let q = 0; q < t.n; q++) { if (t.key[q] == null) continue; asked++; if (s.answers[q] === t.key[q]) right++; }
+    for (let q = 0; q < t.n; q++) { if (!keySet(t, q).length) continue; asked++; if (isRight(t, q, s.answers[q])) right++; }
     const total = asked * t.points, got = right * t.points;
     return { right, asked, got, total, pct: total ? Math.round(got / total * 1000) / 10 : null };
   }
-  const markTxt = (t, a) => a == null ? "—" : a === "M" ? "2+" : SETS[t.set][a];
+  const markTxt = (t, a) => a == null || (Array.isArray(a) && !a.length) ? "—" : a === "M" ? "2+" : Array.isArray(a) ? a.map(j => SETS[t.set][j]).join("+") : SETS[t.set][a];
 
   /* ---------- the sheet's layout (in points, inside the frame) ---------- */
   function layout(t) {
@@ -94,7 +106,7 @@
     L.qs.forEach(q => {
       out.push(`<text x="${q.lx}" y="${q.y + 3.6}" text-anchor="end" font-size="${Math.max(9.5, L.r * 1.25)}" font-weight="bold" fill="#222">${q.q + 1}</text>`);
       q.b.forEach((p, j) => {
-        const on = filled[q.q] === j;
+        const on = hasMark(filled[q.q], j);
         out.push(`<circle cx="${p.x}" cy="${p.y}" r="${L.r}" fill="${on ? "#111" : "#fff"}" stroke="#555" stroke-width=".9"/>`);
         if (!on) out.push(`<text x="${p.x}" y="${p.y + L.fs * 0.36}" text-anchor="middle" font-size="${L.fs}" fill="#9a9a9a">${set[j]}</text>`);
       });
@@ -229,15 +241,15 @@
       const m = inner.reduce((s, v) => s + v, 0) / inner.length;
       return Math.max(0, Math.min(1, (white - m) / (white - black)));
     }
-    function choose(ds) {
+    function choose(ds, manyOK) {
       const mx = Math.max(...ds), marks = [];
       ds.forEach((d, j) => { if (d >= 0.4 && d >= mx - 0.2) marks.push(j); });
       const faint = ds.some((d, j) => d >= 0.24 && !marks.includes(j));
-      const ans = marks.length === 0 ? null : marks.length === 1 ? marks[0] : "M";
-      return { ans, unsure: marks.length > 1 || faint || (mx >= 0.4 && mx < 0.5) };
+      const ans = marks.length === 0 ? null : marks.length === 1 ? marks[0] : marks;
+      return { ans, unsure: (marks.length > 1 && !manyOK) || faint || (mx >= 0.4 && mx < 0.5) };
     }
     const L = layout(t), answers = [], unsure = [], dk = [];
-    L.qs.forEach(q => { const ds = q.b.map(p => darkness(p, L.r, L.sp, L.pitch)); dk.push(ds); const c = choose(ds); answers.push(c.ans); if (c.unsure) unsure.push(q.q); });
+    L.qs.forEach(q => { const ds = q.b.map(p => darkness(p, L.r, L.sp, L.pitch)); dk.push(ds); const c = choose(ds, t.multiOK && t.multiRule === "all"); answers.push(c.ans); if (c.unsure) unsure.push(q.q); });
     const idc = L.id.map(row => choose(row.map(p => darkness(p, L.rid, L.spid, 24))));
     const number = idc.every(c => typeof c.ans === "number") ? idc[0].ans * 10 + idc[1].ans : null;
     return { ok: true, answers, unsure, number, idUnsure: idc.some(c => c.unsure), map, dk };
@@ -342,25 +354,50 @@
     const nIn = h("input", { type: "number", min: "1", max: String(MAXQ), value: String(t.n), inputmode: "numeric", onchange: e => { const q = parseInt(e.target.value, 10); if (!(q >= 1 && q <= MAXQ)) { e.target.value = t.n; return; } t.n = q; t.key.length = Math.min(t.key.length, q); save(); draw(); } });
     const nameIn = h("input", { type: "text", value: t.name, onchange: e => { t.name = e.target.value.trim() || t.name; save(); draw(); } });
     const ptsIn = h("input", { type: "number", min: "0.5", step: "0.5", value: String(t.points), onchange: e => { const p = parseFloat(e.target.value); if (p > 0) { t.points = p; save(); } } });
-    const typed = h("input", { type: "text", placeholder: t.set === "tf" ? "e.g. TFFT…" : "e.g. ABDC CADB…", value: Array.from({ length: t.n }, (_, i) => t.key[i] == null ? "-" : set[t.key[i]]).join("").replace(/-+$/, ""), "aria-label": "Type the answer key" });
+    const typed = h("input", { type: "text", placeholder: t.set === "tf" ? "e.g. TFFT…" : t.multiOK ? "e.g. AB(CD)C — (CD) = C or D" : "e.g. ABDC CADB…", value: Array.from({ length: t.n }, (_, i) => { const k = keySet(t, i); return !k.length ? "-" : k.length > 1 ? "(" + k.map(j => set[j]).join("") + ")" : set[k[0]]; }).join("").replace(/-+$/, ""), "aria-label": "Type the answer key" });
     const applyTyped = () => {
-      const chars = typed.value.toUpperCase().replace(/[\s,.;]/g, "").split("");
-      for (let i = 0; i < t.n; i++) { const c = chars[i], j = c == null ? -1 : set.indexOf(c); t.key[i] = j >= 0 ? j : null; }
+      // one letter per question; letters in ( ) or [ ] are several right answers for one question
+      const toks = typed.value.toUpperCase().replace(/[\s,.;]/g, "").match(/\([^)]*\)?|\[[^\]]*\]?|./g) || [];
+      let multi = false;
+      for (let i = 0; i < t.n; i++) {
+        const tk = toks[i];
+        if (tk == null) { t.key[i] = null; continue; }
+        const js = [...new Set(tk.replace(/[()[\]]/g, "").split("").map(c => set.indexOf(c)).filter(j => j >= 0))].sort((a, b) => a - b);
+        t.key[i] = !js.length ? null : js.length === 1 ? js[0] : (multi = true, js);
+      }
+      if (multi) t.multiOK = true;
       save(); draw();
     };
     typed.addEventListener("keydown", e => { if (e.key === "Enter") applyTyped(); });
     const filledN = t.key.filter((k, i) => i < t.n && k != null).length;
-    const grid = h("div", { class: "bs-keygrid" }, Array.from({ length: t.n }, (_, i) => h("div", { class: "bs-keyq" + (t.key[i] == null ? " empty" : "") },
+    // tap a letter: with "more than one right answer" on, each tap adds or removes that letter
+    const tapKey = (i, j) => {
+      const k = keySet(t, i);
+      if (!t.multiOK) t.key[i] = k.length === 1 && k[0] === j ? null : j;
+      else { const n = k.includes(j) ? k.filter(x => x !== j) : k.concat(j).sort((a, b) => a - b); t.key[i] = !n.length ? null : n.length === 1 ? n[0] : n; }
+      save(); draw();
+    };
+    const grid = h("div", { class: "bs-keygrid" }, Array.from({ length: t.n }, (_, i) => h("div", { class: "bs-keyq" + (!keySet(t, i).length ? " empty" : "") + (keySet(t, i).length > 1 ? " multi" : "") },
       h("b", null, i + 1),
-      set.map((l, j) => h("button", { type: "button", class: "bs-bub", "aria-pressed": t.key[i] === j ? "true" : "false", "aria-label": `Question ${i + 1}: ${l}`, onclick: () => { t.key[i] = t.key[i] === j ? null : j; save(); draw(); } }, l)))));
+      set.map((l, j) => h("button", { type: "button", class: "bs-bub", "aria-pressed": keySet(t, i).includes(j) ? "true" : "false", "aria-label": `Question ${i + 1}: ${l}`, onclick: () => tapKey(i, j) }, l)))));
+    const multiN = Array.from({ length: t.n }, (_, i) => i).filter(i => keySet(t, i).length > 1).length;
+    const multiBox = h("input", { type: "checkbox", onchange: e => {
+      if (!e.target.checked && multiN && !confirm(`${multiN} question${multiN === 1 ? " has" : "s have"} more than one right answer. Keep only the first letter of each?`)) { e.target.checked = true; return; }
+      t.multiOK = e.target.checked;
+      if (!t.multiOK) t.key = t.key.map(k => Array.isArray(k) ? k[0] : k);
+      save(); draw();
+    } }); multiBox.checked = !!t.multiOK;
+    const ruleSel = h("select", { "aria-label": "When a question has more than one right answer", onchange: e => { t.multiRule = e.target.value; save(); } },
+      h("option", { value: "any", selected: t.multiRule !== "all" ? true : null }, "Any one of them counts (fill one bubble)"),
+      h("option", { value: "all", selected: t.multiRule === "all" ? true : null }, "Must fill all of them (choose all that apply)"));
     const keyScan = h("input", { type: "file", accept: "image/*,application/pdf", hidden: true, onchange: async e => {
       const f = e.target.files[0]; e.target.value = ""; if (!f) return;
       try {
         const pg = (await pagesOf(f))[0], r = analyze(pg.canvas, t);
         if (!r.ok) { alert(r.error); return; }
-        const got = r.answers.filter(a => typeof a === "number").length;
+        const got = r.answers.filter(a => typeof a === "number" || (Array.isArray(a) && a.length)).length;
         if (!confirm(`Read ${got} of ${t.n} answers from the sheet${r.unsure.length ? ` (${r.unsure.length} unclear — check them)` : ""}. Use it as the answer key?`)) return;
-        t.key = r.answers.map(a => typeof a === "number" ? a : null); save(); draw();
+        t.key = r.answers.map(a => typeof a === "number" ? a : Array.isArray(a) && a.length ? (a.length > 1 ? (t.multiOK = true, a.slice()) : a[0]) : null); save(); draw();
       } catch (err) { alert("Couldn't read that file: " + err.message); }
     } });
     body.appendChild(h("div", { class: "card" },
@@ -369,9 +406,14 @@
         h("label", { class: "bs-field bs-narrow" }, h("span", null, "Questions"), nIn),
         h("label", { class: "bs-field" }, h("span", null, "Choices"), setSel),
         h("label", { class: "bs-field bs-narrow" }, h("span", null, "Points each"), ptsIn)),
-      h("p", { class: "bs-help" }, `Tap the right answer for each question (${filledN} of ${t.n} done). A question with no answer isn't counted.`),
+      h("div", { class: "bs-row bs-multirow" },
+        h("label", { class: "check-line bs-check" }, multiBox, h("span", null, "Some questions have more than one right answer")),
+        t.multiOK ? h("label", { class: "bs-field" }, h("span", null, "When more than one is right"), ruleSel) : null),
+      h("p", { class: "bs-help" }, t.multiOK
+        ? `Tap every right answer for each question — tap again to remove one (${filledN} of ${t.n} done${multiN ? `, ${multiN} with more than one` : ""}). A question with no answer isn't counted.`
+        : `Tap the right answer for each question (${filledN} of ${t.n} done). A question with no answer isn't counted.`),
       h("div", { class: "bs-row" },
-        h("label", { class: "bs-field bs-grow" }, h("span", null, "Or type the whole key, then press Enter (use - to skip one)"), typed),
+        h("label", { class: "bs-field bs-grow" }, h("span", null, t.multiOK ? "Or type the whole key, then press Enter (- skips one; (BD) means B and D are both right)" : "Or type the whole key, then press Enter (use - to skip one)"), typed),
         h("button", { type: "button", class: "small-btn", onclick: applyTyped }, "Use typed key"),
         h("button", { type: "button", class: "small-btn", onclick: () => keyScan.click() }, "📷 Read key from a filled sheet"), keyScan,
         filledN ? h("button", { type: "button", class: "small-btn danger", onclick: () => { if (confirm("Clear the whole answer key?")) { t.key = []; save(); draw(); } } }, "Clear key") : null),
@@ -391,7 +433,7 @@
     function opts() {
       optsEl.innerHTML = "";
       if (mode === "named") optsEl.append(h("p", { class: "bs-help" }, "Each sheet has the student's name and number filled in, so it's matched to them automatically."),
-        h("div", { class: "bs-row" }, h("button", { type: "button", class: "small-btn", onclick: () => pickBox.querySelectorAll("input").forEach(c => c.checked = true) }, "All"), h("button", { type: "button", class: "small-btn", onclick: () => pickBox.querySelectorAll("input").forEach(c => c.checked = false) }, "None")), pickBox);
+        h("div", { class: "bs-row" }, h("button", { type: "button", class: "small-btn", onclick: () => pickBox.querySelectorAll("label:not(.ls-hide) input").forEach(c => c.checked = true) }, "All"), h("button", { type: "button", class: "small-btn", onclick: () => pickBox.querySelectorAll("label:not(.ls-hide) input").forEach(c => c.checked = false) }, "None"), names.length > 6 ? listSearch("bubbles-print", pickBox, "label") : null), pickBox);
       if (mode === "blank") optsEl.append(h("label", { class: "bs-field bs-narrow" }, h("span", null, "How many"), copies),
         h("p", { class: "bs-help" }, "Students fill in their student number (tens and ones) so the sheet is matched to them. ", names.length ? h("button", { type: "button", class: "small-btn", onclick: () => printList() }, "Print the class number list") : "Add your class list to use numbers."));
       if (mode === "key") optsEl.append(h("p", { class: "bs-help" }, "A sheet with the right answers filled in — to keep, or to hold over a sheet."));
@@ -504,18 +546,18 @@
       const set = SETS[t.set];
       body.appendChild(h("div", { class: "card" }, h("h3", null, "Question by question"), h("p", { class: "bs-help" }, "How many got each one right, and the most common wrong answer."),
         h("div", { class: "bs-items" }, keyQs.map(q => {
-          const got = t.scans.filter(s => s.answers[q] === t.key[q]).length, pct = Math.round(got / t.scans.length * 100);
-          const wrong = {}; t.scans.forEach(s => { const a = s.answers[q]; if (a !== t.key[q]) { const k = markTxt(t, a); wrong[k] = (wrong[k] || 0) + 1; } });
+          const got = t.scans.filter(s => isRight(t, q, s.answers[q])).length, pct = Math.round(got / t.scans.length * 100);
+          const wrong = {}; t.scans.forEach(s => { const a = s.answers[q]; if (!isRight(t, q, a)) { const k = markTxt(t, a); wrong[k] = (wrong[k] || 0) + 1; } });
           const top = Object.entries(wrong).sort((a, b) => b[1] - a[1])[0];
           return h("div", { class: "bs-item" + (pct < 50 ? " low" : pct < 75 ? " mid" : "") },
             h("b", null, q + 1), h("span", { class: "bs-barw" }, h("span", { class: "bs-barf", style: { width: pct + "%" } })),
-            h("span", { class: "bs-pct" }, pct + "%"), h("span", { class: "bs-wr" }, `key ${set[t.key[q]]}` + (top ? ` · most wrong: ${top[0]} (${top[1]})` : "")));
+            h("span", { class: "bs-pct" }, pct + "%"), h("span", { class: "bs-wr" }, `key ${keyTxt(t, q)}` + (top ? ` · most wrong: ${top[0]} (${top[1]})` : "")));
         }))));
     }
   }
   function csv(t) {
     const set = SETS[t.set], head = ["Student", "Number", "Score", "Out of", "Percent"].concat(Array.from({ length: t.n }, (_, q) => "Q" + (q + 1)));
-    const keyRow = ["ANSWER KEY", "", "", "", ""].concat(Array.from({ length: t.n }, (_, q) => t.key[q] == null ? "" : set[t.key[q]]));
+    const keyRow = ["ANSWER KEY", "", "", "", ""].concat(Array.from({ length: t.n }, (_, q) => keyTxt(t, q)));
     const lines = [head, keyRow].concat(t.scans.map(s => { const sc = score(t, s); return [s.student || "Unknown", s.number || "", sc.got, sc.total, sc.pct == null ? "" : sc.pct].concat(s.answers.map(a => a == null ? "" : markTxt(t, a))); }));
     const txt = "﻿" + lines.map(r => r.map(v => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v).join(",")).join("\r\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type: "text/csv" })); a.download = `${t.name.replace(/[\\/:*?"<>|]/g, "")} results.csv`;
@@ -524,9 +566,9 @@
   function printResults(t) {
     const rows = t.scans.map(s => ({ s, sc: score(t, s) })).sort((a, b) => (a.s.student || "~").localeCompare(b.s.student || "~"));
     const set = SETS[t.set];
-    const trs = rows.map(({ s, sc }) => `<tr><td>${esc(s.student || "Unknown")}</td><td>${sc.pct == null ? "—" : sc.got + "/" + sc.total}</td><td>${sc.pct == null ? "—" : sc.pct + "%"}</td><td class="w">${s.answers.map((a, q) => t.key[q] != null && a !== t.key[q] ? `${q + 1}${markTxt(t, a) === "—" ? "(blank)" : ":" + markTxt(t, a)}` : "").filter(Boolean).join(", ")}</td></tr>`).join("");
+    const trs = rows.map(({ s, sc }) => `<tr><td>${esc(s.student || "Unknown")}</td><td>${sc.pct == null ? "—" : sc.got + "/" + sc.total}</td><td>${sc.pct == null ? "—" : sc.pct + "%"}</td><td class="w">${s.answers.map((a, q) => keySet(t, q).length && !isRight(t, q, a) ? `${q + 1}${markTxt(t, a) === "—" ? "(blank)" : ":" + markTxt(t, a)}` : "").filter(Boolean).join(", ")}</td></tr>`).join("");
     const f = document.createElement("iframe"); f.style.cssText = "position:fixed;width:0;height:0;border:0;visibility:hidden"; document.body.appendChild(f);
-    f.contentDocument.write(`<!doctype html><meta charset="utf-8"><title>${esc(t.name)} results</title><style>@page{size:letter;margin:.5in}body{font:11pt Helvetica,Arial,sans-serif;margin:0}h1{font-size:17pt;margin:0 0 4px}p{color:#555;margin:0 0 12px}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ccc;padding:5px 8px;text-align:left;vertical-align:top}th{border-bottom:2px solid #333}.w{font-size:9pt;color:#a33}</style><h1>${esc(t.name)}</h1><p>Answer key: ${Array.from({ length: t.n }, (_, q) => `${q + 1}${t.key[q] == null ? "–" : set[t.key[q]]}`).join(" ")}</p><table><thead><tr><th>Student</th><th>Score</th><th>%</th><th>Wrong answers</th></tr></thead><tbody>${trs}</tbody></table>`);
+    f.contentDocument.write(`<!doctype html><meta charset="utf-8"><title>${esc(t.name)} results</title><style>@page{size:letter;margin:.5in}body{font:11pt Helvetica,Arial,sans-serif;margin:0}h1{font-size:17pt;margin:0 0 4px}p{color:#555;margin:0 0 12px}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ccc;padding:5px 8px;text-align:left;vertical-align:top}th{border-bottom:2px solid #333}.w{font-size:9pt;color:#a33}</style><h1>${esc(t.name)}</h1><p>Answer key: ${Array.from({ length: t.n }, (_, q) => `${q + 1}${keySet(t, q).length ? keyTxt(t, q) : "–"}`).join(" ")}</p><table><thead><tr><th>Student</th><th>Score</th><th>%</th><th>Wrong answers</th></tr></thead><tbody>${trs}</tbody></table>`);
     f.contentDocument.close();
     setTimeout(() => { f.contentWindow.print(); setTimeout(() => f.remove(), 60000); }, 200);
   }
@@ -597,30 +639,36 @@
       scoreEl.textContent = sc.pct == null ? "No answer key yet" : `${sc.got} / ${sc.total} · ${sc.pct}%`;
       qs.innerHTML = "";
       for (let q = 0; q < t.n; q++) {
-        const a = s.answers[q], k = t.key[q], bad = k != null && a !== k;
-        qs.appendChild(h("div", { class: "bs-keyq" + (s.unsure.includes(q) ? " unsure" : "") + (bad ? " wrong" : k != null ? " right" : "") },
+        const a = s.answers[q], k = keySet(t, q), keyed = k.length > 0, bad = keyed && !isRight(t, q, a), many = ansSet(a).length > 1 || a === "M";
+        // tapping: with "fill all of them", each tap adds or removes a bubble; otherwise it picks that one
+        const tap = j => {
+          if (t.multiOK && t.multiRule === "all") { const m = ansSet(a).filter(x => x !== "M"), n = m.includes(j) ? m.filter(x => x !== j) : m.concat(j).sort((x, y) => x - y); s.answers[q] = !n.length ? null : n.length === 1 ? n[0] : n; }
+          else s.answers[q] = !many && a === j ? null : j;
+          s.unsure = s.unsure.filter(x => x !== q); save(); paint();
+        };
+        qs.appendChild(h("div", { class: "bs-keyq" + (s.unsure.includes(q) ? " unsure" : "") + (bad ? " wrong" : keyed ? " right" : "") },
           h("b", null, q + 1),
-          set.map((l, j) => h("button", { type: "button", class: "bs-bub" + (k === j ? " key" : ""), "aria-pressed": a === j ? "true" : "false", title: k === j ? "Correct answer" : "", onclick: () => { s.answers[q] = a === j ? null : j; s.unsure = s.unsure.filter(x => x !== q); save(); paint(); } }, l)),
-          a === "M" ? h("span", { class: "bs-multi", title: "More than one bubble filled" }, "2+") : null));
+          set.map((l, j) => h("button", { type: "button", class: "bs-bub" + (k.includes(j) ? " key" : ""), "aria-pressed": hasMark(a, j) ? "true" : "false", title: k.includes(j) ? "Correct answer" : "", onclick: () => tap(j) }, l)),
+          many ? h("span", { class: "bs-multi", title: "More than one bubble filled" }, "2+") : null));
       }
       if (cv && img && img.complete) {
         const x = cv.getContext("2d"); x.drawImage(img, 0, 0);
         x.lineWidth = Math.max(2, pic.w / 450);
         L.qs.forEach(q => {
-          const a = s.answers[q.q], k = t.key[q.q];
+          const a = s.answers[q.q], k = keySet(t, q.q), right = isRight(t, q.q, a);
           q.b.forEach((p, j) => {
-            const mine = a === j || (a === "M"), isKey = k === j;
+            const mine = hasMark(a, j) || a === "M", isKey = k.includes(j);
             if (!mine && !isKey) return;
             const [u, v] = pic.map(p.x, p.y), [u2] = pic.map(p.x + L.r + 2.5, p.y), rad = Math.abs(u2 - u) || 10;
-            if (isKey && a !== j) { x.strokeStyle = "#1f6feb"; x.setLineDash([4, 3]); x.beginPath(); x.arc(u, v, rad, 0, 7); x.stroke(); x.setLineDash([]); }
-            if (a === j) { x.strokeStyle = k == null ? "#888" : isKey ? "#1a7f37" : "#cf222e"; x.beginPath(); x.arc(u, v, rad, 0, 7); x.stroke(); }
+            if (isKey && !hasMark(a, j)) { x.strokeStyle = "#1f6feb"; x.setLineDash([4, 3]); x.beginPath(); x.arc(u, v, rad, 0, 7); x.stroke(); x.setLineDash([]); }
+            if (hasMark(a, j)) { x.strokeStyle = !k.length ? "#888" : isKey && right ? "#1a7f37" : isKey && t.multiRule === "all" && k.length > 1 ? "#d29922" : "#cf222e"; x.beginPath(); x.arc(u, v, rad, 0, 7); x.stroke(); }
           });
           if (s.unsure.includes(q.q)) { const [u, v] = pic.map(q.lx - 18, q.y); x.fillStyle = "#d29922"; x.beginPath(); x.arc(u, v, Math.max(4, pic.w / 260), 0, 7); x.fill(); }
         });
       }
     }
     dlg.appendChild(h("div", { class: "bs-modal-box bs-review card" },
-      h("div", { class: "bs-row bs-revhead" }, h("label", { class: "bs-field" }, h("span", null, "Student"), who), scoreEl, h("button", { type: "button", class: "small-btn", onclick: close }, "Done")),
+      h("div", { class: "bs-row bs-revhead" }, h("label", { class: "bs-field" }, h("span", null, "Student"), who), names.length > 6 ? selectSearch(who) : null, scoreEl, h("button", { type: "button", class: "small-btn", onclick: close }, "Done")),
       h("p", { class: "bs-help" }, "Tap a letter to change an answer. ", h("span", { class: "bs-legend ok" }, "green = right"), " ", h("span", { class: "bs-legend no" }, "red = wrong"), " ", h("span", { class: "bs-legend key" }, "blue = the right answer"), s.unsure.length ? h("span", { class: "bs-legend uns" }, ` ● ${s.unsure.length} unclear — please check`) : null),
       h("div", { class: "bs-revbody" }, cv ? h("div", { class: "bs-revpicw" }, cv) : h("p", { class: "bs-help" }, "(The picture is only kept until the page is closed — the answers are saved.)"), qs)));
     dlg.addEventListener("click", e => { if (e.target === dlg) close(); });

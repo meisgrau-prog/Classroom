@@ -1,7 +1,7 @@
 /* ============================================================
    SEATING CHART (Teacher Tools)
    Build the room (rows, pairs, groups, U-shape…), drag desks around,
-   then drag students into desks. Several charts can be saved.
+   then drag names into desks. Several charts can be saved.
    Saved only on this device: localStorage "teacher_seating_v1".
    ============================================================ */
 (function () {
@@ -20,7 +20,6 @@
   const clampX = (x, w) => Math.max(0, Math.min(RW - (w || DW), x)), clampY = (y, hh) => Math.max(84, Math.min(RH - (hh || DH), y));
 
   /* ---------- layouts ---------- */
-  const PRESETS = [["rows", "Rows"], ["pairs", "Pairs"]];
   // group sizes: n desks in groups of `size` as even as can be (13 in 4s → 4, 3, 3, 3)
   function evenSizes(n, size) { const g = Math.max(1, Math.ceil(n / size)), base = Math.floor(n / g), extra = n % g; return Array.from({ length: g }, (_, i) => base + (i < extra ? 1 : 0)); }
   function parseSizes(txt) { return String(txt || "").split(/[^0-9]+/).map(Number).filter(x => x > 0 && x <= 12); }
@@ -54,19 +53,38 @@
     }
     return out;
   }
-  function preset(c, kind, n, sizes) {
-    n = n || Math.max(students().length, 12);
+  // desks in a grid: `cols` blocks per row, each block `per` desks side by side (1 = single desks, 2 = pairs); desks shrink to fit
+  function gridLayout(n, cols, per, top) {
+    const blocks = Math.ceil(n / per), rows = Math.ceil(blocks / cols);
+    const availW = RW - 40, availH = RH - top - 10;
+    const w = Math.max(40, Math.min(DW, (availW - 16 * (cols + 1)) / (cols * per))), hh = Math.max(30, Math.min(DH, (availH - 10 * (rows - 1)) / rows));
+    const bw = per * w, gx = (RW - cols * bw) / (cols + 1), gy = rows > 1 ? Math.max(6, Math.min(per > 1 ? 44 : 40, (availH - rows * hh) / (rows - 0.5))) : 0;
+    const out = [];
+    for (let i = 0; i < n; i++) { const b = Math.floor(i / per), r = Math.floor(b / cols), k = b % cols; out.push({ x: gx + k * (bw + gx) + (i % per) * w, y: top + r * (hh + gy), w, h: hh }); }
+    return out;
+  }
+  const autoCols = (n, per) => per === 1 ? Math.min(7, Math.max(3, Math.ceil(Math.sqrt(n * 1.6)))) : Math.min(4, Math.max(2, Math.ceil(Math.sqrt(Math.ceil(n / 2) * 1.4))));
+  // U-shape: desks down the left side, across the back, and up the right side, open toward the board
+  function uLayout(n, top) {
+    const back = Math.max(1, Math.min(n, Math.round(n * 0.36))), left = Math.ceil((n - back) / 2), right = n - back - left;
+    const availH = RH - top - 20, side = Math.max(left, right, 1);
+    const w = Math.max(40, Math.min(DW, (RW - 2 * DW - 120) / Math.max(1, back))), hh = Math.max(30, Math.min(DH, (availH - DH - 12) / side - 8));
+    const by = RH - DH - 16, bx = (RW - back * w) / 2, out = [];
+    const sideY = k => top + k * (hh + Math.min(18, Math.max(4, (by - top - side * hh) / side)));
+    for (let k = 0; k < left; k++) out.push({ x: 30, y: sideY(k), w: DW, h: hh });
+    for (let k = 0; k < back; k++) out.push({ x: bx + k * w, y: by, w, h: DH });
+    for (let k = right - 1; k >= 0; k--) out.push({ x: RW - DW - 30, y: sideY(k), w: DW, h: hh });
+    return out;
+  }
+  function preset(c, kind, n, sizes, opt) {
+    n = n || Math.max(students().length, 12); opt = opt || {};
     const desks = [], add = (x, y, rot) => desks.push({ id: uid(), x: snap(clampX(x)), y: snap(clampY(y)), rot: rot || 0 });
+    const addP = p => { const r1 = v => Math.round(v * 10) / 10, d = { id: uid(), x: r1(clampX(p.x, p.w)), y: r1(clampY(p.y, p.h)), rot: 0 }; if (p.w < DW) d.w = r1(p.w); if (p.h < DH) d.h = r1(p.h); desks.push(d); };
     const top = 110;
-    if (kind === "rows") {
-      const cols = Math.min(7, Math.max(3, Math.ceil(Math.sqrt(n * 1.6)))), rows = Math.ceil(n / cols);
-      const gx = (RW - cols * DW) / (cols + 1), gy = Math.min(40, (RH - top - rows * DH) / (rows + 0.5));
-      for (let i = 0; i < n; i++) { const r = Math.floor(i / cols), k = i % cols; add(gx + k * (DW + gx), top + r * (DH + gy)); }
-    } else if (kind === "pairs") {
-      const pairs = Math.ceil(n / 2), cols = Math.min(4, Math.max(2, Math.ceil(Math.sqrt(pairs * 1.4)))), rows = Math.ceil(pairs / cols);
-      const pw = DW * 2, gx = (RW - cols * pw) / (cols + 1), gy = Math.min(44, (RH - top - rows * DH) / (rows + 0.5));
-      for (let i = 0; i < n; i++) { const p = Math.floor(i / 2), r = Math.floor(p / cols), k = p % cols; add(gx + k * (pw + gx) + (i % 2) * DW, top + r * (DH + gy)); }
-    } else if (kind === "groups") {
+    if (kind === "rows") gridLayout(n, Math.min(n, +opt.perRow || autoCols(n, 1)), 1, top).forEach(addP);
+    else if (kind === "pairs") gridLayout(n, Math.min(Math.ceil(n / 2), +opt.perRow || autoCols(n, 2)), 2, top).forEach(addP);
+    else if (kind === "ushape") uLayout(n, top).forEach(addP);
+    else if (kind === "groups") {
       groupLayout(sizes && sizes.length ? sizes : evenSizes(n, 4), top).forEach(([x, y]) => add(x, y));
     } else if (kind === "tables") {
       const t = sizes;     // { rows, perRow, seats, both }
@@ -102,7 +120,7 @@
   function draw() {
     const c = chart(); root.innerHTML = "";
     root.appendChild(h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "Seating Chart"),
-      h("p", { class: "help", style: { margin: 0 } }, "Set up the room, then drag students into desks. Saved only on this device.")));
+      h("p", { class: "help", style: { margin: 0 } }, "Choose how the room is set up (desks or tables), then drag names into desks. Saved only on this device.")));
     // one tab per saved chart — click to switch; double-click to rename
     const go = id => { if (id === S.current) return; S.current = id; save(); selDesk = null; pickName = null; draw(); };
     const addChart = () => { const n = prompt("Name for the new chart (e.g. “Gemara groups” or “Test seating”):", "Chart " + (S.charts.length + 1)); if (!n) return; const x = newChart(n.trim() || "New chart"); preset(x, "rows"); S.charts.push(x); S.current = x.id; save(); draw(); };
@@ -120,28 +138,19 @@
         h("button", { type: "button", class: "small-btn", onclick: () => { const n = prompt("Rename this chart:", c.name); if (n) { c.name = n.trim() || c.name; save(); draw(); } } }, "Rename"),
         S.charts.length > 1 ? h("button", { type: "button", class: "small-btn danger", onclick: () => { if (!confirm(`Delete the chart “${c.name}”?`)) return; S.charts = S.charts.filter(x => x !== c); S.current = S.charts[0].id; save(); draw(); } }, "Delete") : null),
       h("div", { class: "pl-seg sc-mode" },
-        h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": mode === "seat" ? "true" : "false", onclick: () => { mode = "seat"; selDesk = null; draw(); } }, "👤 Seat students"),
-        h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": mode === "layout" ? "true" : "false", onclick: () => { mode = "layout"; pickName = null; draw(); } }, "🪑 Arrange desks"))));
+        h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": mode === "seat" ? "true" : "false", onclick: () => { mode = "seat"; selDesk = null; draw(); } }, "👤 Names into desks"),
+        h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": mode === "layout" ? "true" : "false", onclick: () => { mode = "layout"; pickName = null; draw(); } }, "🪑 Set up desks / tables"))));
     // tools for the mode
     const tools = h("div", { class: "card sc-tools" });
-    if (mode === "layout") {
-      const count = h("input", { type: "number", class: "cr-num", min: "1", max: "60", value: String(Math.max(students().length, c.desks.length || 12)), "aria-label": "Number of desks" });
-      tools.append(...[h("span", { class: "sc-l" }, "Start from"), PRESETS.map(([k, l]) => h("button", { type: "button", class: "small-btn", onclick: () => { if (c.desks.length && !confirm("Replace the desks with this layout? Seated students are kept in order.")) return; preset(c, k, +count.value || 12); save(); draw(); } }, l)),
-        h("label", { class: "sc-count" }, count, " desks"),
-        groupsControl(c, count),
-        tablesControl(c),
-        h("button", { type: "button", class: "small-btn", onclick: () => { const d = { id: uid(), x: snap(RW / 2 - DW / 2), y: snap(RH - DH - 30), rot: 0 }; c.desks.push(d); selDesk = d.id; save(); draw(); } }, "+ Add desk"),
-        selDesk ? [h("button", { type: "button", class: "small-btn", onclick: () => rotate(c, 90) }, "↻ Turn"),
-          h("button", { type: "button", class: "small-btn", onclick: () => { const d = c.desks.find(x => x.id === selDesk); if (!d) return; const n = { id: uid(), x: snap(clampX(d.x + (d.w || DW) + 8, d.w)), y: d.y, rot: d.rot }; if (d.w) n.w = d.w; if (d.h) n.h = d.h; c.desks.push(n); selDesk = n.id; save(); draw(); } }, "⧉ Copy desk"),
-          h("button", { type: "button", class: "small-btn danger", onclick: () => removeDesk(c) }, "Delete desk")] : h("span", { class: "help" }, "Drag desks to move them. Click a desk to turn, copy or delete it.")].flat(2).filter(Boolean));
+    if (mode === "layout") { layoutTools(c, tools);
     } else {
       tools.append(
-        h("button", { type: "button", class: "small-btn", onclick: () => { fill(c, true); } }, "🔀 Shuffle everyone"),
-        h("button", { type: "button", class: "small-btn", onclick: () => { fill(c, false); } }, "A–Z in order"),
-        h("button", { type: "button", class: "small-btn", onclick: () => { fill(c, true, true); } }, "Fill empty desks"),
-        h("button", { type: "button", class: "small-btn danger", onclick: () => { if (Object.keys(c.seats).length && confirm("Take everyone out of their seats?")) { c.seats = {}; save(); draw(); } } }, "Clear seats"),
+        h("button", { type: "button", class: "small-btn", onclick: () => { fill(c, true); } }, "🔀 Shuffle names into desks"),
+        h("button", { type: "button", class: "small-btn", onclick: () => { fill(c, false); } }, "A–Z into desks"),
+        h("button", { type: "button", class: "small-btn", onclick: () => { fill(c, true, true); } }, "Fill the empty desks"),
+        h("button", { type: "button", class: "small-btn danger", onclick: () => { if (Object.keys(c.seats).length && confirm("Take every name out of the desks?")) { c.seats = {}; save(); draw(); } } }, "Clear all desks"),
         h("span", { class: "sc-sep" }),
-        h("button", { type: "button", class: "small-btn", onclick: () => fullscreen() }, "⛶ Full screen"),
+        h("button", { type: "button", class: "small-btn sc-fs-btn", onclick: () => fullscreen() }, isFull() ? "✕ Exit full screen" : "⛶ Full screen"),
         h("button", { type: "button", class: "small-btn", onclick: () => print(c) }, "🖨 Print"),
         h("button", { type: "button", class: "small-btn", onclick: () => excel(c) }, "⬇ Excel"));
     }
@@ -149,6 +158,7 @@
     // room + student list
     roomEl = h("div", { class: "sc-room" + (mode === "layout" ? " layout" : ""), role: "application", "aria-label": "Classroom" });
     roomEl.appendChild(h("div", { class: "sc-front" }, "Front of the room · Board"));
+    roomEl.appendChild(h("button", { type: "button", class: "sc-fs-exit", onclick: () => exitFull() }, "✕ Exit full screen"));
     const td = c.teacherDesk || (c.teacherDesk = { x: 440, y: 18 });
     const tdEl = h("div", { class: "sc-tdesk", style: { left: pctX(td.x), top: pctY(td.y + 40) } }, "Teacher's desk");
     if (mode === "layout") dragThing(tdEl, (x, y) => { td.x = snap(Math.max(0, Math.min(RW - 120, x))); td.y = snap(Math.max(0, Math.min(RH - 40, y - 40))); tdEl.style.left = pctX(td.x); tdEl.style.top = pctY(td.y + 40); }, () => save());
@@ -174,8 +184,8 @@
     const seated = new Set(Object.values(c.seats));
     const left = students().filter(n => !seated.has(n));
     sideEl = h("div", { class: "sc-side", "data-drop": "side" },
-      h("h3", null, mode === "seat" ? `Not seated (${left.length})` : "Students"),
-      mode === "seat" ? h("p", { class: "help" }, "Drag a name onto a desk — or click a name, then click a desk. Drag a seated name here to take it out.") : h("p", { class: "help" }, "Switch to “Seat students” to place them."),
+      h("h3", null, mode === "seat" ? `Names not in a desk yet (${left.length})` : "Names"),
+      mode === "seat" ? h("p", { class: "help" }, "Drag a name into a desk — or click a name, then click a desk. Drag a name back here to take it out of its desk.") : h("p", { class: "help" }, "Switch to “Names into desks” to place them."),
       left.length > 6 ? listSearch("seating", () => sideEl, ".sc-chip", { cls: "sc-search" }) : null,
       h("div", { class: "sc-list" }, left.map(n => {
         const chip = h("span", { class: "sc-chip" + (pickName === n ? " picked" : "") + (away.includes(n) ? " away" : ""), tabindex: "0", "data-name": n }, n);
@@ -249,7 +259,22 @@
     });
   }
 
-  function fullscreen() { const el = roomEl; if (document.fullscreenElement) document.exitFullscreen(); else if (el.requestFullscreen) el.requestFullscreen().catch(() => {}); }
+  // full screen: the room fills the screen; "Exit full screen" (or Esc) brings it back.
+  // Where the browser can't do real full screen (iPhone), the room covers the page instead.
+  const isFull = () => !!(document.fullscreenElement || document.querySelector(".sc-room.sc-fakefs"));
+  function fullscreen() {
+    if (isFull()) { exitFull(); return; }
+    const el = roomEl, fake = () => { el.classList.add("sc-fakefs"); document.body.classList.add("sc-fs-on"); syncFull(); };
+    if (el.requestFullscreen) el.requestFullscreen().then(syncFull).catch(fake); else fake();
+  }
+  function exitFull() {
+    document.querySelectorAll(".sc-room.sc-fakefs").forEach(r => r.classList.remove("sc-fakefs")); document.body.classList.remove("sc-fs-on");
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    syncFull();
+  }
+  function syncFull() { document.querySelectorAll(".sc-fs-btn").forEach(b => { b.textContent = isFull() ? "✕ Exit full screen" : "⛶ Full screen"; }); }
+  document.addEventListener("fullscreenchange", syncFull);
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && document.querySelector(".sc-room.sc-fakefs")) exitFull(); });
   function print(c) {
     let area = document.getElementById("tp-print"); if (!area) { area = h("div", { id: "tp-print" }); document.body.appendChild(area); }
     const room = roomEl.cloneNode(true); room.classList.add("sc-print-room"); room.classList.remove("layout");
@@ -259,53 +284,92 @@
     window.addEventListener("afterprint", done); setTimeout(() => window.print(), 50);
   }
 
-  // Long tables: rows × tables per row × seats per table (one side, or both sides of the table)
-  let T = { rows: 3, perRow: 2, seats: 4, both: false };
-  function tablesControl(c) {
-    const num = (k, min, max, label) => h("label", { class: "sc-tnum" }, h("input", { type: "number", class: "cr-num", min: String(min), max: String(max), value: String(T[k]), "aria-label": label,
-      oninput: e => { const v = Math.round(+e.target.value); if (v >= min && v <= max) { T[k] = v; note(); } } }), " " + label);
-    const info = h("span", { class: "help sc-ginfo" });
-    const note = () => { const n = T.rows * T.perRow * T.seats, need = students().length; info.textContent = `${T.rows * T.perRow} table${T.rows * T.perRow === 1 ? "" : "s"} · ${n} seats` + (need > n ? ` — ${need - n} short for your class` : ""); };
-    const side = h("select", { class: "pl-select", "aria-label": "Seats on", onchange: e => { T.both = e.target.value === "both"; note(); } },
-      h("option", { value: "one", selected: T.both ? null : true }, "Seats on one side"), h("option", { value: "both", selected: T.both ? true : null }, "Seats on both sides"));
-    const make = () => {
-      if (c.desks.length && !confirm("Replace the desks with these tables? Seated students are kept in order.")) return;
-      preset(c, "tables", 0, T); save(); draw();
-      if (msgEl) msgEl.textContent = `${T.rows * T.perRow} tables with ${T.seats} seats each. Drag any seat to move it.`;
+  /* ---------- 1. what kind of seating  2. how many  3. build — then fine-tune single desks ---------- */
+  const KINDS = [
+    ["rows", "🪑 Single desks in rows", "Each student has their own desk, in straight rows"],
+    ["pairs", "👥 Desks in pairs", "Two desks side by side, in rows"],
+    ["groups", "🔲 Desks pushed together in groups", "Groups of desks facing each other (2, 3, 4, 5, 6 or 8 — or mixed)"],
+    ["tables", "🟫 Long tables", "Rows of tables with several seats at each table"],
+    ["ushape", "⊔ U-shape (horseshoe)", "Desks around the sides and back, open toward the board"]
+  ];
+  function layoutTools(c, tools) {
+    const L = c.layout = Object.assign({ kind: "rows", n: Math.max(students().length, 12), perRow: "", pairsPerRow: "", gSize: "4", gMixed: "", rows: 3, tablesPerRow: 2, seats: 4, both: false }, c.layout || {});
+    const keep = () => save();
+    const opts = (list, val) => list.map(([v, l]) => h("option", { value: String(v), selected: String(val) === String(v) ? true : null }, l));
+    const range = (a, b, f) => Array.from({ length: b - a + 1 }, (_, i) => [a + i, f ? f(a + i) : String(a + i)]);
+    const field = (label, el) => h("label", { class: "sc-f" }, h("span", null, label), el);
+    const sel = (list, key, label) => h("select", { class: "pl-select", "aria-label": label, onchange: e => { L[key] = e.target.value; keep(); refresh(); } }, opts(list, L[key]));
+    const count = h("input", { type: "number", class: "cr-num", min: "1", max: "60", value: String(L.n), "aria-label": "How many desks", oninput: e => { const v = Math.round(+e.target.value); if (v >= 1 && v <= 60) { L.n = v; keep(); note(); } } });
+    const mixed = h("input", { type: "text", class: "pl-dt sc-mixed", value: L.gMixed, placeholder: "e.g. 4, 4, 3, 5", "aria-label": "Group sizes", oninput: e => { L.gMixed = e.target.value; keep(); note(); } });
+    const info = h("p", { class: "sc-sum" });
+    const sizesNow = () => L.gSize === "mixed" ? parseSizes(L.gMixed) : evenSizes(L.n, +L.gSize);
+    function note() {
+      const need = students().length; let txt = "", total = L.n;
+      if (L.kind === "rows") { const cols = Math.min(L.n, +L.perRow || autoCols(L.n, 1)); txt = `${L.n} single desks · ${Math.ceil(L.n / cols)} row${Math.ceil(L.n / cols) === 1 ? "" : "s"} of ${cols}`; }
+      else if (L.kind === "pairs") { const p = Math.ceil(L.n / 2), cols = Math.min(p, +L.pairsPerRow || autoCols(L.n, 2)); txt = `${L.n} desks · ${p} pairs · ${Math.ceil(p / cols)} row${Math.ceil(p / cols) === 1 ? "" : "s"} of ${cols} pair${cols === 1 ? "" : "s"}`; }
+      else if (L.kind === "groups") { const z = sizesNow(); total = z.reduce((a, b) => a + b, 0); txt = z.length ? `${z.length} group${z.length === 1 ? "" : "s"} (${z.join(", ")}) · ${total} desks` : "Type the size of each group, e.g. 4, 4, 3, 5"; }
+      else if (L.kind === "tables") { const t = L.rows * L.tablesPerRow; total = t * L.seats; txt = `${t} table${t === 1 ? "" : "s"} (${L.rows} row${+L.rows === 1 ? "" : "s"} of ${L.tablesPerRow}) · ${L.seats} seats each${L.both ? ", both sides" : ", facing the board"} · ${total} seats`; }
+      else if (L.kind === "ushape") { const back = Math.max(1, Math.min(L.n, Math.round(L.n * 0.36))), left = Math.ceil((L.n - back) / 2); txt = `${L.n} desks · ${left} down the left, ${back} across the back, ${L.n - back - left} down the right`; }
+      info.textContent = txt + (need && total < need ? ` — ${need - total} short for your class of ${need}` : need && total > need ? ` — ${total - need} extra` : "");
+      info.classList.toggle("short", need > total);
+    }
+    const build = () => {
+      if (L.kind === "groups" && !sizesNow().length) { mixed.focus(); return; }
+      if (c.desks.length && !confirm("Build this layout? It replaces the desks now in the room. Names already in desks are kept, in order.")) return;
+      if (L.kind === "groups") { const z = sizesNow(); preset(c, "groups", z.reduce((a, b) => a + b, 0), z); }
+      else if (L.kind === "tables") preset(c, "tables", 0, { rows: +L.rows, perRow: +L.tablesPerRow, seats: +L.seats, both: !!L.both });
+      else preset(c, L.kind, L.n, null, { perRow: L.kind === "pairs" ? L.pairsPerRow : L.perRow });
+      selDesk = null; save(); draw();
+      if (msgEl) msgEl.textContent = info.textContent.replace(/ —.*$/, "") + ". Drag any desk to move it.";
     };
-    note();
-    return h("span", { class: "sc-groups sc-tables" }, h("span", { class: "sc-l" }, "Long tables"),
-      num("rows", 1, 8, "rows"), num("perRow", 1, 6, "tables per row"), num("seats", 1, 16, "seats per table"), side,
-      h("button", { type: "button", class: "small-btn", onclick: make }, "Make tables"), info);
+    const addGroup = () => {
+      const sz = L.gSize === "mixed" ? (parseSizes(L.gMixed)[0] || 4) : +L.gSize, g = cluster(sz);
+      const maxY = c.desks.reduce((m, d) => Math.max(m, d.y + (d.h || DH)), 100), y = maxY + DH + 20 <= RH ? maxY + 20 : RH - g.h - 10, x = (RW - g.w) / 2;
+      g.spots.forEach(p => c.desks.push({ id: uid(), x: snap(clampX(x + p.x)), y: snap(clampY(y + p.y)), rot: 0 }));
+      selDesk = null; save(); draw(); if (msgEl) msgEl.textContent = `Added a group of ${sz}. Drag the desks where you want them.`;
+    };
+    const kindSel = h("select", { class: "pl-select sc-kind", "aria-label": "What kind of seating", onchange: e => { L.kind = e.target.value; keep(); refresh(); } },
+      KINDS.map(([k, l]) => h("option", { value: k, selected: L.kind === k ? true : null }, l)));
+    const kindHelp = h("p", { class: "help sc-kind-help" });
+    const optRow = h("div", { class: "sc-opts" });
+    function refresh() {
+      kindSel.value = L.kind; kindHelp.textContent = (KINDS.find(k => k[0] === L.kind) || KINDS[0])[2];
+      optRow.innerHTML = "";
+      if (L.kind === "rows") optRow.append(field("How many desks", count), field("Desks in each row", sel([["", "Automatic"], ...range(1, 10)], "perRow", "Desks in each row")));
+      if (L.kind === "pairs") optRow.append(field("How many desks", count), field("Pairs in each row", sel([["", "Automatic"], ...range(1, 6)], "pairsPerRow", "Pairs in each row")));
+      if (L.kind === "groups") {
+        const gs = sel([...["2", "3", "4", "5", "6", "8"].map(v => [v, v + " desks in each group"]), ["mixed", "Mixed sizes (type them)…"]], "gSize", "Group size");
+        optRow.append(field("Group size", gs), L.gSize === "mixed" ? field("Sizes of the groups", mixed) : field("How many desks", count));
+      }
+      if (L.kind === "tables") optRow.append(
+        field("Rows of tables", sel(range(1, 8), "rows", "Rows of tables")),
+        field("Tables in each row", sel(range(1, 6), "tablesPerRow", "Tables in each row")),
+        field("Seats at each table", sel(range(1, 16), "seats", "Seats at each table")),
+        field("Seats on", h("select", { class: "pl-select", "aria-label": "Seats on", onchange: e => { L.both = e.target.value === "both"; keep(); note(); } }, opts([["one", "One side (facing the board)"], ["both", "Both sides (facing each other)"]], L.both ? "both" : "one"))));
+      if (L.kind === "ushape") optRow.append(field("How many desks", count));
+      note();
+      buildRow.innerHTML = "";
+      buildRow.append(...[h("button", { type: "button", class: "button sc-build", onclick: build }, "Build this layout"),
+        L.kind === "groups" ? h("button", { type: "button", class: "small-btn", onclick: addGroup, title: "Add one more group without changing the other desks" }, "+ Add one more group") : null,
+        h("span", { class: "help" }, "Builds a new room; names already in desks are kept.")].filter(Boolean));
+    }
+    const buildRow = h("div", { class: "sc-buildrow" });
+    const sd = c.desks.find(x => x.id === selDesk);
+    tools.classList.add("sc-layout-tools");
+    tools.append(
+      h("div", { class: "sc-step" }, h("span", { class: "sc-stepn" }, "1"), h("div", { class: "sc-stepb" }, h("p", { class: "sc-steph" }, "What kind of seating?"), kindSel, kindHelp)),
+      h("div", { class: "sc-step" }, h("span", { class: "sc-stepn" }, "2"), h("div", { class: "sc-stepb" }, h("p", { class: "sc-steph" }, "How many?"), optRow, info, buildRow)),
+      h("div", { class: "sc-step" }, h("span", { class: "sc-stepn" }, "3"), h("div", { class: "sc-stepb" }, h("p", { class: "sc-steph" }, "Fine-tune (optional)"),
+        h("div", { class: "sc-fine" },
+          h("button", { type: "button", class: "small-btn", onclick: () => { const d = { id: uid(), x: snap(RW / 2 - DW / 2), y: snap(RH - DH - 30), rot: 0 }; c.desks.push(d); selDesk = d.id; save(); draw(); } }, "+ Add one desk"),
+          sd ? [h("strong", { class: "sc-selname" }, `Desk ${c.desks.indexOf(sd) + 1}:`),
+            h("button", { type: "button", class: "small-btn", onclick: () => rotate(c, 90) }, "↻ Turn"),
+            h("button", { type: "button", class: "small-btn", onclick: () => { const n = { id: uid(), x: snap(clampX(sd.x + (sd.w || DW) + 8, sd.w)), y: sd.y, rot: sd.rot }; if (sd.w) n.w = sd.w; if (sd.h) n.h = sd.h; c.desks.push(n); selDesk = n.id; save(); draw(); } }, "⧉ Copy"),
+            h("button", { type: "button", class: "small-btn danger", onclick: () => removeDesk(c) }, "Delete")] : h("span", { class: "help" }, "Drag desks (or the teacher's desk) to move them. Click a desk to turn, copy or delete it."),
+          h("button", { type: "button", class: "small-btn sc-done", onclick: () => { mode = "seat"; selDesk = null; draw(); } }, "Done → put names into desks")))));
+    refresh();
   }
 
-  // Groups: all the same size, or mixed sizes typed in (e.g. 4, 4, 3, 5) — and add one more group
-  let gSize = "4", gMixed = "";
-  function groupsControl(c, count) {
-    const mixed = h("input", { type: "text", class: "pl-dt sc-mixed" + (gSize === "mixed" ? "" : " hidden"), value: gMixed, placeholder: "e.g. 4, 4, 3, 5, 2", "aria-label": "Group sizes", oninput: e => { gMixed = e.target.value; note(); } });
-    const info = h("span", { class: "help sc-ginfo" });
-    const sizesNow = () => gSize === "mixed" ? parseSizes(gMixed) : evenSizes(+count.value || 12, +gSize);
-    const note = () => { const z = sizesNow(); info.textContent = z.length ? `${z.length} group${z.length === 1 ? "" : "s"}: ${z.join(", ")} (${z.reduce((a, b) => a + b, 0)} desks)` : "Type the size of each group."; };
-    const sel = h("select", { class: "pl-select sc-gsize", "aria-label": "Group size", onchange: e => { gSize = e.target.value; mixed.classList.toggle("hidden", gSize !== "mixed"); if (gSize === "mixed") mixed.focus(); note(); } },
-      ["2", "3", "4", "5", "6", "8"].map(v => h("option", { value: v, selected: gSize === v ? true : null }, "Groups of " + v)),
-      h("option", { value: "mixed", selected: gSize === "mixed" ? true : null }, "Mixed sizes…"));
-    count.addEventListener("input", note); note();
-    const make = () => {
-      const z = sizesNow(); if (!z.length) { mixed.focus(); return; }
-      if (c.desks.length && !confirm("Replace the desks with these groups? Seated students are kept in order.")) return;
-      preset(c, "groups", z.reduce((a, b) => a + b, 0), z); save(); draw();
-    };
-    const addOne = () => {
-      const s = gSize === "mixed" ? (parseSizes(gMixed)[0] || 4) : +gSize, g = cluster(s);
-      // the lowest open spot in the room
-      const maxY = c.desks.reduce((m, d) => Math.max(m, d.y + DH), 100), y = maxY + DH + 20 <= RH ? maxY + 20 : RH - g.h - 10, x = (RW - g.w) / 2;
-      let last = null; g.spots.forEach(p => { last = { id: uid(), x: snap(clampX(x + p.x)), y: snap(clampY(y + p.y)), rot: 0 }; c.desks.push(last); });
-      selDesk = null; save(); draw(); if (msgEl) msgEl.textContent = `Added a group of ${s}. Drag the desks where you want them.`;
-    };
-    return h("span", { class: "sc-groups" }, h("span", { class: "sc-l" }, "Groups"), sel, mixed,
-      h("button", { type: "button", class: "small-btn", onclick: make }, "Make groups"),
-      h("button", { type: "button", class: "small-btn", onclick: addOne, title: "Add one more group to the room without changing the other desks" }, "+ Add a group"), info);
-  }
   // download the chart as an Excel sheet: the room laid out in cells + a list
   function excel(c) {
     if (!window.Gradebook || !Gradebook.excel) { alert("The Excel maker isn't loaded on this page."); return; }

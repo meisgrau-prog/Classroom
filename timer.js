@@ -75,6 +75,7 @@
     pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></svg>',
     reset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
     lap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
+    exitFull: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
     full: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
     stop: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>'
   };
@@ -104,13 +105,28 @@
 
   /* ---------- shared bits ---------- */
   const btn = (cls, icon, label, fn, title) => h("button", { type: "button", class: "tm-btn " + cls, onclick: fn, title: title || label, "aria-label": label }, h("span", { html: icon }), h("span", null, label));
+  // the full-screen button says "Exit full screen" while the timer is full screen
+  const isFs = () => !!(document.fullscreenElement || (stage && stage.classList.contains("tm-fakefs")));
   function fsBtn() {
-    return btn("ghost", ICO.full, "Full screen", toggleFs);
+    return btn("ghost tm-fs", isFs() ? ICO.exitFull : ICO.full, isFs() ? "Exit full screen" : "Full screen", toggleFs);
   }
+  function syncFs() {
+    const on = isFs();
+    document.querySelectorAll(".tm-fs").forEach(b => {
+      const [ic, tx] = b.querySelectorAll("span"); if (ic) ic.innerHTML = on ? ICO.exitFull : ICO.full; if (tx) tx.textContent = on ? "Exit full screen" : "Full screen";
+      b.title = on ? "Exit full screen" : "Full screen"; b.setAttribute("aria-label", b.title);
+    });
+  }
+  // where the browser can't do real full screen (iPhone), the timer covers the page instead
   function toggleFs() {
-    if (document.fullscreenElement) document.exitFullscreen(); else if (stage.requestFullscreen) stage.requestFullscreen().catch(() => {});
+    if (stage && stage.classList.contains("tm-fakefs")) { stage.classList.remove("tm-fakefs"); document.body.classList.remove("tm-fs-on"); syncFs(); return; }
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+    const fake = () => { stage.classList.add("tm-fakefs"); document.body.classList.add("tm-fs-on"); syncFs(); };
+    if (stage.requestFullscreen) stage.requestFullscreen().then(syncFs).catch(fake); else fake();
   }
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && stage && stage.classList.contains("tm-fakefs")) toggleFs(); });
   document.addEventListener("fullscreenchange", async () => {
+    syncFs();
     if (document.fullscreenElement && navigator.wakeLock) { try { wake = await navigator.wakeLock.request("screen"); } catch {} }
     else if (wake) { try { wake.release(); } catch {} wake = null; }
   });

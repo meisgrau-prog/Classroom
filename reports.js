@@ -26,12 +26,12 @@
 
   const ACCENTS = { navy: ["#14213d", "#b8954f", "Navy & gold"], burgundy: ["#5e1a26", "#b8954f", "Burgundy"], forest: ["#1d4536", "#a8894a", "Forest green"], royal: ["#1f3a7a", "#9aa7c7", "Royal blue"], charcoal: ["#222222", "#888888", "Black & grey"] };
   const LAYOUTS = [["classic", "Classic", "Centered, with a crest-style top"], ["letterhead", "Letterhead", "Name on the left, title on the right"], ["minimal", "Simple", "Clean and light"]];
-  const SECTIONS = [["info", "Student information"], ["grades", "Grades (averages)"], ["gradesDetail", "Every grade (detail)"], ["attendance", "Attendance"], ["calls", "Parent contact log"], ["goals", "Goals & progress"], ["support", "Student support log"]];
+  const SECTIONS = [["info", "Student information"], ["grades", "Grades (averages)"], ["gradesDetail", "Every grade (detail)"], ["attendance", "Attendance"], ["calls", "Parent contact log"], ["goals", "Goals & progress"], ["support", "Student support log"], ["behavior", "Behavior & notes"]];
   const PRESETS = {
     pta: { icon: "🤝", label: "Parent–Teacher Meeting", sub: "Grades, attendance, goals and room for notes", title: "Parent–Teacher Conference", sections: ["grades", "attendance", "goals"], comments: true, meeting: true, signatures: false, notes: false },
     transcript: { icon: "📜", label: "Transcript", sub: "A formal record of grades and attendance", title: "Student Transcript", sections: ["info", "grades", "attendance"], comments: false, meeting: false, signatures: true, notes: false },
     card: { icon: "🏅", label: "Report Card", sub: "Grades, attendance and your comment", title: "Report Card", sections: ["grades", "attendance"], comments: true, meeting: false, signatures: true, notes: false },
-    full: { icon: "🗂", label: "Full Record", sub: "Everything, with private notes — for school use", title: "Student Record", sections: ["info", "grades", "gradesDetail", "attendance", "calls", "goals", "support"], comments: true, meeting: false, signatures: false, notes: true },
+    full: { icon: "🗂", label: "Full Record", sub: "Everything, with private notes — for school use", title: "Student Record", sections: ["info", "grades", "gradesDetail", "attendance", "calls", "goals", "support", "behavior"], comments: true, meeting: false, signatures: false, notes: true },
     custom: { icon: "✏️", label: "Custom", sub: "Pick exactly what goes on it", title: "Student Report", sections: null }
   };
 
@@ -92,6 +92,7 @@
     if (secs.has("goals") && P().goalsSection) out.push(P().goalsSection(name, notes));
     if (secs.has("calls")) out.push(P().callsSection(name, from, to, notes));
     if (secs.has("support")) out.push(P().supportSection(name, from, to, notes));
+    if (secs.has("behavior") && P().behaviorSection) out.push(P().behaviorSection(name, from, to, notes));
     if (o.comments) {
       const c = (R.comments[name] || "").trim();
       out.push(h("section", { class: "tp-sec rp-comments" }, h("h3", { class: "tp-h" }, "Teacher's Comments"), c ? h("p", { class: "rp-comment" }, c) : ruled(4)));

@@ -25,7 +25,7 @@
   const start = savedNames(); if (start) { Object.assign(SITE, start); document.addEventListener("DOMContentLoaded", () => applyNamesHere(start)); }
 
   /* ---------- switching pages ---------- */
-  let cur = "main", prev = "main", crOpen = false;
+  let cur = "main", prev = "main", crOpen = false, fromHome = false;
   function mainTrail() {
     if (TeacherSections.styleOf(MAIN_ID) !== "bar") return;
     const on = OC.page === "teacher" ? document.querySelector('.tt-switch button[aria-selected="true"]') : document.querySelector('#classroom .cr-tool[aria-current="true"]');
@@ -85,6 +85,7 @@
       if (v === "home") drawHome();
     }
     prev = cur; cur = v;
+    document.querySelectorAll(".tn-back, .tn-home").forEach(x => { x.hidden = v === "home"; });   // on Home itself there's nothing to go back or home to
     window.scrollTo({ top: 0 });
   }
   function home() {
@@ -95,22 +96,35 @@
   document.addEventListener("click", e => {
     if (!e.target.closest) return;
     const back = e.target.closest(".tn-back");
+    if (e.target.closest(".sec-choice, .tt-switch button, .tt-menu button, .cr-tool, .ts-item, .tn-crumb")) fromHome = false;   // moved on by hand
+    // Back goes up a level (a tool → its page of choices → Home), never out of the file;
+    // a tool opened from Home goes straight back to Home
     if (back && cur === "main") {
       if (TeacherSections.hasReturn && TeacherSections.hasReturn()) return;                                // "Back to Profile" etc.
       const ch = views.main.querySelector(".sec-chooser");
-      if (TeacherSections.styleOf(MAIN_ID) !== "bar" && ch && ch.classList.contains("hidden")) return;   // in a tool → back to the choices
-      e.preventDefault(); e.stopImmediatePropagation();
-      if (prev !== "main") show(prev); else if (views.home) show("home");                              // never leave the file
+      const inTool = TeacherSections.styleOf(MAIN_ID) !== "bar" && ch && ch.classList.contains("hidden");
+      if (inTool && !fromHome) return;                                                                    // in a tool → back to the choices
+      e.preventDefault(); e.stopImmediatePropagation(); fromHome = false;
+      if (views.home) show("home"); else if (inTool) TeacherSections.showChooser();
       return;
     }
-    if (back && cur !== "main") { e.preventDefault(); e.stopImmediatePropagation(); if (cur === "classroom" && crCur) crShowChooser(); else show(prev !== cur ? prev : "main"); return; }
+    if (back && cur !== "main") {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (cur === "classroom" && crCur && !fromHome) crShowChooser(); else if (cur !== "home") show(views.home ? "home" : "main");
+      fromHome = false; return;
+    }
     const a = e.target.closest("a[href]"); if (!a) return;
-    if (a.dataset.view) { e.preventDefault(); show(a.dataset.view); return; }
+    if (a.dataset.view) {
+      e.preventDefault(); const was = cur; show(a.dataset.view);
+      if (a.dataset.view === "main" && was !== "main" && TeacherSections.styleOf(MAIN_ID) !== "bar") TeacherSections.showChooser();   // the side menu opens a section at its choices, like the website
+      return;
+    }
     if (a.classList.contains("tn-home") || a.classList.contains("ts-brand")) { e.preventDefault(); home(); return; }
     const href = a.getAttribute("href"); if (!href || /^(#|blob:|data:|https?:|mailto:|tel:)/.test(href)) return;
     e.preventDefault();
     // pages that are inside this file open here
     const [file, hash] = href.split("#");
+    fromHome = cur === "home" && !!hash;            // a card on Home that opens one tool: Back returns to Home
     if (file === "teacher.html" && views.home) return show("home");
     if (file === "classroom.html" && (views.classroom || MAIN_ID === "classroom")) return show(views.classroom ? "classroom" : "main");
     if (file === "teacher-tools.html" && MAIN_ID === "tools") { openTool(hash); return; }
@@ -169,8 +183,8 @@
 
     // how each section opens
     const rows = h("div", { class: "sec-set" }), msg2 = h("p", { class: "status" });
-    const manyTools = document.querySelectorAll(".tt-switch button").length > 1;
-    const secs = [["tools", "Teacher Tools", "Student profile, attendance, seating, phone log, gradebook, student info, support, PDF tools"], ["classroom", "Classroom Tools", "Students, groups, random picks, raffle, prize boxes, timer"]]
+    const manyTools = document.querySelectorAll(".tt-switch button[data-tool]").length > 1;
+    const secs = [["tools", "Teacher Tools", "Master view, student profile, behavior & notes, attendance, seating, phone log, gradebook, student info, support, PDF tools"], ["classroom", "Classroom Tools", "Students, groups, random picks, raffle, prize boxes, timer"]]
       .filter(([id]) => id === "classroom" ? (MAIN_ID === "classroom" || !!views.classroom) : manyTools);
     secs.forEach(([id, label, sub]) => {
       const curStyle = TeacherSections.styleOf(id), seg = h("div", { class: "pl-seg" });

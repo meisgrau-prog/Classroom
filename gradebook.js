@@ -25,6 +25,9 @@
     cats: DEFAULT_CATS(),
     days: [0, 1, 2, 3, 4, 5],          // school days (Sun–Fri)
     weekStart: 0,                       // weeks start on Sunday
+    yearStart: "09-01",                 // the school year starts Sept 1 (MM-DD)
+    sem2Start: "02-01",                 // the second semester starts Feb 1 (MM-DD)
+    yearEnd: "06-30",                   // the school year ends June 30 (MM-DD)
     good: 80, ok: 60,                   // % thresholds for green / gold (below = red)
     attention: 60,                      // flag a student below this % in any category
     defaultFill: "",
@@ -77,6 +80,31 @@
     return [...set].sort();
   }
   const fmt = (s, opt) => parse(s).toLocaleDateString("en-US", opt || { weekday: "short", month: "numeric", day: "numeric" });
+  // a month-day ("09-01") in a given year, as a real date (Feb 30 → Mar 2 etc. never happens: clamped)
+  const mdIso = (y, md) => { const [m, d] = String(md || "01-01").split("-").map(Number); const last = new Date(y, m, 0).getDate(); return iso(new Date(y, m - 1, Math.min(Math.max(1, d || 1), last))); };
+  // the school year (by the year it starts in) that a date falls in
+  const schoolYearOf = s => { const y = +s.slice(0, 4); return s >= mdIso(y, G.settings.yearStart) ? y : y - 1; };
+  // Enter Grades periods: a week (default), month, semester, school year, or any dates
+  const SPANS = [["week", "Week"], ["month", "Month"], ["semester", "Semester"], ["year", "School year"], ["custom", "Choose dates"]];
+  function spanRange(span, anchor, cFrom, cTo) {
+    if (span === "month") { const d = parse(anchor); return [iso(new Date(d.getFullYear(), d.getMonth(), 1)), iso(new Date(d.getFullYear(), d.getMonth() + 1, 0))]; }
+    if (span === "semester" || span === "year") {
+      const y = schoolYearOf(anchor), yFrom = mdIso(y, G.settings.yearStart), next = addDays(mdIso(y + 1, G.settings.yearStart), -1);
+      let end = mdIso(y, G.settings.yearEnd); if (end <= yFrom) end = mdIso(y + 1, G.settings.yearEnd);
+      const yTo = end < next ? end : next;                       // the summer isn't part of the year's columns
+      if (span === "year") return [yFrom, yTo];
+      let s2 = mdIso(y, G.settings.sem2Start); if (s2 <= yFrom) s2 = mdIso(y + 1, G.settings.sem2Start);
+      return anchor < s2 ? [yFrom, addDays(s2, -1)] : [s2, yTo];
+    }
+    if (span === "custom" && cFrom && cTo) return cFrom <= cTo ? [cFrom, cTo] : [cTo, cFrom];
+    const ws = weekStartOf(anchor); return [ws, addDays(ws, 6)];
+  }
+  // the columns for a category in a range: each school day (daily) or the first school day of each week (weekly)
+  function spanDates(c, from, to) {
+    if (c.freq !== "weekly") return schoolDays(from, to);
+    const out = []; for (let w = weekStartOf(from); w <= to; w = addDays(w, 7)) { const d = weekDays(w)[0] || w; if (d >= from && d <= to) out.push(d); }
+    return out;
+  }
 
   /* ---------- stats ---------- */
   function studentAvg(c, stu, from, to) {
@@ -400,7 +428,20 @@
      UI
      ============================================================ */
   let root, tabsEl, panels = {}, current = "dash", lastImport = null;
-  const view = { cat: null, subj: null, week: null, dashFrom: null, dashTo: null, dashPreset: "week", expFrom: null, expTo: null };
+  const view = { cat: null, subj: null, week: null, span: "week", from: null, to: null, dashFrom: null, dashTo: null, dashPreset: "week", expFrom: null, expTo: null };
+  // the dates Enter Grades is showing, and words for them
+  const gridRange = () => spanRange(view.span, view.week || today(), view.from, view.to);
+  function gridDates(c) { const [from, to] = gridRange(); return spanDates(c, from, to); }
+  function periodText(long) {
+    const [from, to] = gridRange(), y = { month: "long", day: "numeric", year: "numeric" };
+    if (view.span === "week") return "week of " + fmt(from, long ? y : { month: "short", day: "numeric", year: "numeric" });
+    if (view.span === "month") return fmt(from, { month: "long", year: "numeric" });
+    if (view.span === "year") { const sy = schoolYearOf(from); return `school year ${sy}–${String(sy + 1).slice(-2)}`; }
+    const r = `${fmt(from, { month: "short", day: "numeric", year: from.slice(0, 4) !== to.slice(0, 4) ? "numeric" : undefined })} – ${fmt(to, { month: "short", day: "numeric", year: "numeric" })}`;
+    if (view.span === "semester") { const sy = schoolYearOf(from); return `${from === mdIso(sy, G.settings.yearStart) ? "1st" : "2nd"} semester ${sy}–${String(sy + 1).slice(-2)} (${r})`; }
+    return r;
+  }
+  const periodFile = () => { const [from, to] = gridRange(); return view.span === "week" ? "week of " + from : `${from} to ${to}`; };
 
   /* ----- Dashboard ----- */
   function rangeFromPreset(p) {
@@ -451,9 +492,11 @@
     if (!flags.length) att.appendChild(h("p", { class: "pl-none" }, "Nobody is below the line. 👏"));
     else {
       const by = {}; flags.forEach(f => (by[f.s] = by[f.s] || []).push(f));
-      att.appendChild(h("div", { class: "gb-flags" }, Object.entries(by).map(([s, fs]) => h("div", { class: "gb-flag" },
+      const flagList = h("div", { class: "gb-flags" });
+      if (Object.keys(by).length > 6) att.appendChild(listSearch("gb-flags", flagList, ".gb-flag", { name: "strong" }));
+      att.appendChild(flagList); flagList.append(...Object.entries(by).map(([s, fs]) => h("div", { class: "gb-flag" },
         h("button", { type: "button", class: "gb-link", onclick: () => studentDetail(s, from, to) }, h("strong", null, s)),
-        fs.map(f => h("button", { type: "button", class: "pl-tag gb-tag-btn", style: { background: f.c.color, borderColor: f.c.color, color: "#fff" }, title: "Open in Enter Grades", onclick: () => goGrid(f.c, s, from, to) }, `${f.c.name}: ${f.x.text}`))))));
+        fs.map(f => h("button", { type: "button", class: "pl-tag gb-tag-btn", style: { background: f.c.color, borderColor: f.c.color, color: "#fff" }, title: "Open in Enter Grades", onclick: () => goGrid(f.c, s, from, to) }, `${f.c.name}: ${f.x.text}`)))));
     }
     p.appendChild(att);
     // student table (click a grade → Enter Grades)
@@ -484,6 +527,8 @@
     }));
     view.subj = bestSk && bestSk !== "_" ? bestSk : null;
     view.week = weekStartOf(best || (to < today() ? to : today()));
+    if (view.span === "custom") { view.from = from; view.to = to; }
+    else if (view.span !== "week") view.week = best || (to < today() ? to : today());
     view.focus = stu || null;
     show("grid");
   }
@@ -519,29 +564,56 @@
     const subs = subjKeys(c);
     if (!subs.includes(view.subj)) view.subj = subs[0];
     if (!view.week) view.week = weekStartOf(today());
-    const dates = c.freq === "weekly" ? [weekDays(view.week)[0] || view.week] : weekDays(view.week);
+    const [rFrom, rTo] = gridRange();
+    if (view.span === "custom") { view.from = rFrom; view.to = rTo; }
+    let dates = spanDates(c, rFrom, rTo);
+    if (!dates.length && view.span === "week") dates = [rFrom];
 
     const catSel = h("select", { class: "pl-select", onchange: e => { view.cat = e.target.value; view.subj = null; drawGrid(); } },
       cats().map(x => h("option", { value: x.id, selected: x.id === view.cat ? true : null }, x.name)));
     const subjSel = subs[0] === "_" ? null : h("select", { class: "pl-select", onchange: e => { view.subj = e.target.value; drawGrid(); } },
       subs.map(x => h("option", { value: x, selected: x === view.subj ? true : null }, x)));
-    const wk = h("input", { type: "date", class: "pl-dt", value: view.week, onchange: e => { if (e.target.value) { view.week = weekStartOf(e.target.value); drawGrid(); } } });
+    const wk = h("input", { type: "date", class: "pl-dt", value: view.span === "week" ? rFrom : view.week, "aria-label": "Go to a date", onchange: e => { if (e.target.value) { view.week = view.span === "week" ? weekStartOf(e.target.value) : e.target.value; drawGrid(); } } });
+    // how much to show at once: a week (default), a month, a semester, the school year, or any dates
+    const spanSel = h("select", { class: "pl-select gb-span", "aria-label": "How much to show", onchange: e => {
+      const cur = gridRange(); view.span = e.target.value;
+      if (view.span === "custom") { view.from = cur[0]; view.to = cur[1]; }
+      else view.week = view.span === "week" ? weekStartOf(cur[0] <= today() && today() <= cur[1] ? today() : cur[0]) : (cur[0] <= today() && today() <= cur[1] ? today() : cur[0]);
+      drawGrid();
+    } }, SPANS.map(([k, l]) => h("option", { value: k, selected: k === view.span ? true : null }, l)));
+    const move = dir => {
+      if (view.span === "custom") { const len = Math.round((parse(rTo) - parse(rFrom)) / 864e5) + 1; view.from = addDays(rFrom, dir * len); view.to = addDays(rTo, dir * len); }
+      else if (view.span === "week") view.week = addDays(rFrom, dir * 7);
+      else {
+        view.week = dir < 0 ? addDays(rFrom, -1) : addDays(rTo, 1);
+        if (dir > 0 && gridRange()[0] === rFrom) view.week = mdIso(schoolYearOf(rFrom) + 1, G.settings.yearStart);   // skip the summer
+      }
+      drawGrid();
+    };
+    const UNIT = { week: "week", month: "month", semester: "semester", year: "year", custom: "dates" }[view.span];
+    const cFromIn = h("input", { type: "date", class: "pl-dt", value: rFrom, "aria-label": "From", onchange: e => { if (e.target.value) { view.from = e.target.value; drawGrid(); } } });
+    const cToIn = h("input", { type: "date", class: "pl-dt", value: rTo, "aria-label": "To", onchange: e => { if (e.target.value) { view.to = e.target.value; drawGrid(); } } });
     const fillIn = h("input", { type: "text", class: "cr-num", value: G.settings.defaultFill, placeholder: "e.g. 10", "aria-label": "Fill value" });
     p.appendChild(h("div", { class: "card pl-bar gb-toolbar" },
       h("label", null, "Category ", catSel), subjSel ? h("label", null, "Subject ", subjSel) : null,
+      h("label", { class: "gb-span-l" }, "Show ", spanSel),
       h("span", { class: "gb-week" },
-        h("button", { type: "button", class: "small-btn", onclick: () => { view.week = addDays(view.week, -7); drawGrid(); } }, "‹ Prev"),
-        h("label", null, "Week of ", wk),
-        h("button", { type: "button", class: "small-btn", onclick: () => { view.week = addDays(view.week, 7); drawGrid(); } }, "Next ›"),
-        h("button", { type: "button", class: "small-btn", onclick: () => { view.week = weekStartOf(today()); drawGrid(); } }, "This week")),
+        h("button", { type: "button", class: "small-btn", title: "Previous " + UNIT, onclick: () => move(-1) }, "‹ Prev"),
+        view.span === "custom" ? [h("label", null, "From ", cFromIn), h("label", null, "to ", cToIn)]
+          : view.span === "week" ? h("label", null, "Week of ", wk)
+          : [h("strong", { class: "gb-period" }, periodText().replace(/^./, m => m.toUpperCase())), h("label", { title: "Jump to the " + UNIT + " with this date" }, "Go to ", wk)],
+        h("button", { type: "button", class: "small-btn", title: "Next " + UNIT, onclick: () => move(1) }, "Next ›"),
+        view.span === "custom" ? null : h("button", { type: "button", class: "small-btn", onclick: () => { view.week = view.span === "week" ? weekStartOf(today()) : today(); drawGrid(); } }, "This " + UNIT)),
       c.better === "text" ? null : h("span", { class: "gb-copy" },
         h("button", { type: "button", class: "small-btn", title: "Copy each student's name and total", onclick: e => copyTotals(true, e.currentTarget) }, "📋 Copy names + totals"),
         h("button", { type: "button", class: "small-btn", title: "Copy just the totals column, in class-list order", onclick: e => copyTotals(false, e.currentTarget) }, "📋 Copy totals only"),
-        h("button", { type: "button", class: "small-btn", title: "Download this week's grades and totals as an Excel sheet", onclick: () => gridExcel() }, "⬇ Excel"),
+        h("button", { type: "button", class: "small-btn", title: "Download these grades and totals as an Excel sheet", onclick: () => gridExcel() }, "⬇ Excel"),
         h("button", { type: "button", class: "small-btn", title: "Download just the names and totals as an Excel sheet", onclick: () => gridExcel(true) }, "⬇ Totals only (Excel)")),
       h("span", { class: "gb-fill" }, h("label", null, "Fill blanks with ", fillIn),
         h("button", { type: "button", class: "small-btn", onclick: () => fillBlanks(fillIn.value, true) }, "selected column"),
-        h("button", { type: "button", class: "small-btn", onclick: () => fillBlanks(fillIn.value, false) }, "whole week"))));
+        h("button", { type: "button", class: "small-btn", onclick: () => fillBlanks(fillIn.value, false) }, view.span === "week" ? "whole week" : "all dates shown"))));
+    if (!dates.length) { p.appendChild(h("div", { class: "card pl-empty" }, h("p", null, `No ${c.freq === "weekly" ? "weeks" : "school days"} in these dates. Choose other dates.`))); return; }
+    if (view.span !== "week") p.appendChild(h("p", { class: "help gb-span-note" }, `Showing ${dates.length} ${c.freq === "weekly" ? "week" : "day"}${dates.length === 1 ? "" : "s"} — the ${c.better === "low" || isSum(c) ? "Total" : "Avg"} column covers all of them. Scroll sideways to see every date.`));
 
     const sk = view.subj;
     const grid = h("table", { class: "gb-grid", style: { "--c": c.color } });
@@ -597,15 +669,15 @@
     if (totalsOnly) {
       const last = [...tbl.querySelectorAll("thead th")].pop().textContent.trim() || "Total";
       const title = c.name + (sk && sk !== "_" ? " · " + sk : "");
-      const rows = [[{ v: title + " — week of " + fmt(view.week, { month: "long", day: "numeric", year: "numeric" }), s: 4 }], [], [{ v: "Student", s: 1 }, { v: last, s: 1 }]];
+      const rows = [[{ v: title + " — " + periodText(true), s: 4 }], [], [{ v: "Student", s: 1 }, { v: last, s: 1 }]];
       tbl.querySelectorAll("tbody tr:not(.gb-foot)").forEach(tr => { const n = tr.querySelector("th").textContent.trim(), t = ((tr.querySelector(".gb-avg") || {}).textContent || "").trim(); rows.push([n, /^-?\d+(\.\d+)?$/.test(t) ? +t : t]); });
-      excel([{ name: "Totals", rows, widths: [26, 16], freeze: [0, 3] }], `${title} totals - week of ${view.week}.xlsx`);
+      excel([{ name: "Totals", rows, widths: [26, 16], freeze: [0, 3] }], `${title} totals - ${periodFile()}.xlsx`);
       return;
     }
     const head = [...tbl.querySelectorAll("thead th")].map((th, i) => i ? th.textContent : "Student");
-    const rows = [[{ v: c.name + (sk && sk !== "_" ? " · " + sk : "") + " — week of " + fmt(view.week, { month: "long", day: "numeric", year: "numeric" }), s: 4 }], [], head.map(t => ({ v: t, s: 1 }))];
+    const rows = [[{ v: c.name + (sk && sk !== "_" ? " · " + sk : "") + " — " + periodText(true), s: 4 }], [], head.map(t => ({ v: t, s: 1 }))];
     tbl.querySelectorAll("tbody tr").forEach(tr => rows.push([...tr.children].map((td, i) => { const t = td.textContent.trim(); const n = i > 0 && /^-?\d+(\.\d+)?$/.test(t) ? +t : t; return i === 0 || tr.classList.contains("gb-foot") ? { v: n, s: 4 } : n; })));
-    excel([{ name: sheetName(c.name, new Set()), rows, widths: [22, ...head.slice(1).map(() => 12)], freeze: [1, 3] }], `${c.name}${sk && sk !== "_" ? " " + sk : ""} - week of ${view.week}.xlsx`);
+    excel([{ name: sheetName(c.name, new Set()), rows, widths: [22, ...head.slice(1).map(() => 12)], freeze: [1, 3] }], `${c.name}${sk && sk !== "_" ? " " + sk : ""} - ${periodFile()}.xlsx`);
   }
   function copyTotals(withNames, btn) {
     const tbl = panels.grid.querySelector(".gb-grid"); if (!tbl) return;
@@ -615,8 +687,12 @@
   function fillBlanks(v, colOnly) {
     v = String(v || "").trim(); if (!v) { alert("Type a value to fill in first."); return; }
     const c = cat(view.cat), sk = view.subj, names = students();
-    const dates = c.freq === "weekly" ? [weekDays(view.week)[0] || view.week] : weekDays(view.week);
+    const dates = Grid.ctx && Grid.ctx.c === c ? Grid.ctx.dates : gridDates(c);
     const cols = colOnly && Grid.sel ? [...new Set(Grid.selCells().map(x => x[1]))] : dates.map((_, i) => i);
+    if (!colOnly && view.span !== "week") {
+      const empty = cols.reduce((n, ci) => n + names.filter(s => getV(c.id, sk, dates[ci], s) === undefined).length, 0);
+      if (empty && !confirm(`Fill ${empty} empty cell${empty === 1 ? "" : "s"} (${dates.length} dates, ${periodText()}) with “${v}”?`)) return;
+    }
     let n = 0; cols.forEach(ci => names.forEach(s => { if (getV(c.id, sk, dates[ci], s) === undefined) { setV(c.id, sk, dates[ci], s, v); n++; } }));
     G.settings.defaultFill = v; save(); drawGrid(); toast(`Filled ${n} empty cell${n === 1 ? "" : "s"} with “${v}”.`);
   }
@@ -910,6 +986,16 @@
     const dayBox = h("div", { class: "pl-seg" }, DAYS.map((n, i) => h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": d.days.includes(i) ? "true" : "false",
       onclick: e => { d.days = d.days.includes(i) ? d.days.filter(x => x !== i) : d.days.concat(i).sort(); e.target.setAttribute("aria-pressed", d.days.includes(i) ? "true" : "false"); dirty(); } }, n)));
     const startSel = h("select", { class: "pl-select", onchange: e => { d.weekStart = +e.target.value; dirty(); } }, DAYS.map((n, i) => h("option", { value: i, selected: d.weekStart === i ? true : null }, n)));
+    // when the school year and the second semester start (for Enter Grades → Show: Semester / School year)
+    const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    const mdPick = (k, label) => {
+      const [m0, d0] = String(d[k] || DEFAULTS()[k]).split("-").map(Number);
+      const mSel = h("select", { class: "pl-select", "aria-label": label + " — month" }, MONTHS.map((n, i) => h("option", { value: i + 1, selected: i + 1 === m0 ? true : null }, n)));
+      const dIn = h("input", { type: "number", min: 1, max: 31, class: "cr-num", value: d0, "aria-label": label + " — day" });
+      const upd = () => { const m = +mSel.value, dd = Math.min(Math.max(1, parseInt(dIn.value, 10) || 1), new Date(2001, m, 0).getDate()); d[k] = String(m).padStart(2, "0") + "-" + String(dd).padStart(2, "0"); dirty(); };
+      mSel.addEventListener("change", upd); dIn.addEventListener("input", upd);
+      return h("p", { class: "pl-set-row" }, label, mSel, dIn);
+    };
     const numIn = (k, min, max) => h("input", { type: "number", min, max, class: "cr-num", value: d[k], oninput: e => { d[k] = parseFloat(e.target.value) || 0; dirty(); } });
     // import / backup
     const impMsg = h("p", { class: "status" + (lastImport ? " ok" : "") }, lastImport || "");
@@ -936,7 +1022,10 @@
         subjBox),
       h("div", { class: "pl-set-two" },
         h("div", { class: "card" }, h("h3", null, "School days"), h("p", { class: "help" }, "Which days get a column for daily categories."), dayBox,
-          h("p", { class: "pl-set-row" }, "Weeks start on", startSel)),
+          h("p", { class: "pl-set-row" }, "Weeks start on", startSel),
+          mdPick("yearStart", "School year starts"),
+          mdPick("sem2Start", "Second semester starts"),
+          mdPick("yearEnd", "School year ends")),
         h("div", { class: "card" }, h("h3", null, "Colors & warnings"),
           h("p", { class: "pl-set-row" }, "Green at", numIn("good", 1, 100), "% or more"),
           h("p", { class: "pl-set-row" }, "Gold at", numIn("ok", 1, 100), "% or more (red below)"),
@@ -977,7 +1066,14 @@
 
   /* ----- shell ----- */
   const TABS = [["dash", "Dashboard"], ["grid", "Enter Grades"], ["export", "Excel Export"], ["settings", "Settings"]];
+  const RET = "Gradebook Dashboard";
   function show(k) {
+    // Dashboard → Enter Grades (or another tab): Back brings you back to the Dashboard
+    const TS = window.TeacherSections;
+    if (TS && TS.setReturn) {
+      if (k === "dash") TS.dropReturn(RET);
+      else if (current === "dash" && root && root.isConnected) TS.setReturn({ label: RET, target: "gradebook", go: () => show("dash") });
+    }
     current = k;
     tabsEl.querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === k ? "true" : "false"));
     Object.entries(panels).forEach(([key, el]) => el.classList.toggle("hidden", key !== k));
@@ -994,7 +1090,7 @@
     tabsEl = h("div", { class: "pl-tabs", role: "tablist" }, TABS.map(([k, l]) => h("button", { type: "button", role: "tab", "data-tab": k, onclick: () => show(k) }, l)));
     root.appendChild(tabsEl);
     TABS.forEach(([k]) => { panels[k] = h("div", { class: "pl-panel" }); root.appendChild(panels[k]); });
-    show(students().length ? "dash" : "settings");
+    current = null; show(students().length ? "dash" : "settings");
   }
   // points of interest for the Teacher Area home page (this week)
   function summary() {

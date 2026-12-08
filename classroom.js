@@ -696,15 +696,29 @@
   function prizesView() {
     let P = { prizes: [], given: [], boxes: [], opened: -1, peek: false, sound: true, count: 4, showEmpty: true };
     try { const s = JSON.parse(localStorage.getItem(PRIZE_STORE) || "null"); if (s && Array.isArray(s.prizes)) P = Object.assign(P, s); } catch {}
+    // P.full = the saved prize list (everything you have); P.prizes = what's still left to win.
+    // Opening a box takes that prize off what's left; Reset puts every prize from the saved list back.
+    if (!Array.isArray(P.full)) P.full = P.prizes.map(p => ({ name: p.name, qty: p.qty }));
+    P.prizes.forEach(p => { if (!P.full.some(f => f.name === p.name)) P.full.push({ name: p.name, qty: p.qty }); });
     const saveP = () => { try { localStorage.setItem(PRIZE_STORE, JSON.stringify(P)); } catch {} };
     const left = () => P.prizes.reduce((n, p) => n + p.qty, 0);
+    const fullTotal = () => P.full.reduce((n, p) => n + p.qty, 0);
     function addPrize(name, qty) {
       name = String(name || "").replace(/\s+/g, " ").trim();
       qty = Math.max(1, Math.min(999, parseInt(qty, 10) || 1));
       if (!name) return false;
       const f = P.prizes.find(p => p.name.toLowerCase() === name.toLowerCase());
-      if (f) f.qty += qty; else P.prizes.push({ name, qty });
+      if (f) f.qty += qty; else P.prizes.push({ name: (P.full.find(p => p.name.toLowerCase() === name.toLowerCase()) || { name }).name, qty });
+      const g = P.full.find(p => p.name.toLowerCase() === name.toLowerCase());
+      if (g) g.qty += qty; else P.full.push({ name, qty });
       return true;
+    }
+    function resetPrizes(ask) {
+      if (!P.full.length) return;
+      if (ask && !confirm(`Put all ${fullTotal()} prizes back in? The list of prizes given out will be cleared too.`)) return;
+      P.prizes = P.full.map(p => ({ name: p.name, qty: p.qty })); P.given = [];
+      saveP(); drawList(); drawGiven(); newRound();
+      stageMsg.textContent = "All the prizes are back in — pick a box!";
     }
 
     /* add by hand */
@@ -768,19 +782,28 @@
     const totalEl = h("span", { class: "cr-count" });
     function drawList() {
       list.innerHTML = "";
-      const t = left();
-      totalEl.textContent = `${t} prize${t === 1 ? "" : "s"} left · ${P.prizes.length} kind${P.prizes.length === 1 ? "" : "s"}`;
-      if (!P.prizes.length) { list.appendChild(h("p", { class: "help", style: "margin:6px 0" }, "No prizes yet. Add some above.")); return; }
-      P.prizes.forEach((p, i) => {
-        const step = d => () => { p.qty += d; if (p.qty < 1) P.prizes.splice(i, 1); saveP(); drawList(); };
-        list.appendChild(h("div", { class: "rf-row pz-row" },
-          h("span", { class: "rf-row-name" }, p.name),
+      const t = left(), all = fullTotal();
+      totalEl.textContent = all ? `${t} of ${all} prize${all === 1 ? "" : "s"} left · ${P.full.length} kind${P.full.length === 1 ? "" : "s"}` : "";
+      resetBtns.forEach(b => b.disabled = !P.full.length || (t === all && !P.given.length));
+      if (!P.full.length) { list.appendChild(h("p", { class: "help", style: "margin:6px 0" }, "No prizes yet. Add some above.")); return; }
+      P.full.forEach((f, i) => {
+        const cur = () => P.prizes.find(x => x.name === f.name), n = cur() ? cur().qty : 0;
+        // + / − change how many you have (the saved list) and how many are left
+        const step = d => () => {
+          f.qty += d; const c = cur();
+          if (c) c.qty += d; else if (d > 0) P.prizes.push({ name: f.name, qty: d });
+          if (cur() && cur().qty < 1) P.prizes.splice(P.prizes.indexOf(cur()), 1);
+          if (f.qty < 1) P.full.splice(i, 1);
+          saveP(); drawList();
+        };
+        list.appendChild(h("div", { class: "rf-row pz-row" + (n === 0 ? " pz-out" : "") },
+          h("span", { class: "rf-row-name" }, f.name, n < f.qty ? h("small", { class: "pz-leftn" }, n === 0 ? " · all given out" : ` · ${n} left`) : null),
           h("span", { class: "rf-stepper" },
-            h("button", { type: "button", "aria-label": "One less " + p.name, onclick: step(-1) }, "−"),
-            h("strong", null, String(p.qty)),
-            h("button", { type: "button", "aria-label": "One more " + p.name, onclick: step(1) }, "+")),
-          h("button", { type: "button", class: "rf-x rf-edit", "aria-label": "Rename " + p.name, title: "Rename", onclick: () => { const v = prompt("Change the prize name:", p.name); if (v && v.trim()) { p.name = v.trim(); saveP(); drawList(); } } }, "✎"),
-          h("button", { type: "button", class: "rf-x", "aria-label": "Remove " + p.name, onclick: () => { P.prizes.splice(i, 1); saveP(); drawList(); } }, "×")));
+            h("button", { type: "button", "aria-label": "One less " + f.name, onclick: step(-1) }, "−"),
+            h("strong", { title: "How many you have" }, String(f.qty)),
+            h("button", { type: "button", "aria-label": "One more " + f.name, onclick: step(1) }, "+")),
+          h("button", { type: "button", class: "rf-x rf-edit", "aria-label": "Rename " + f.name, title: "Rename", onclick: () => { const v = prompt("Change the prize name:", f.name); if (v && v.trim()) { const c = cur(); f.name = v.trim(); if (c) c.name = f.name; saveP(); drawList(); } } }, "✎"),
+          h("button", { type: "button", class: "rf-x", "aria-label": "Remove " + f.name, onclick: () => { const c = cur(); if (c) P.prizes.splice(P.prizes.indexOf(c), 1); P.full.splice(i, 1); saveP(); drawList(); } }, "×")));
       });
     }
 
@@ -795,8 +818,13 @@
       Array.from({ length: 12 }, (_, k) => h("option", { value: String(k + 1) }, String(k + 1))));
     countSel.value = String(boxCount());
     countSel.addEventListener("change", () => { P.count = +countSel.value; saveP(); if (left() || P.showEmpty !== false) newRound(); else drawBoxes(); });
-    const keepChk = h("input", { type: "checkbox" }); keepChk.checked = !!P.keep;
-    keepChk.addEventListener("change", () => { P.keep = keepChk.checked; saveP(); });
+    const modeSel = h("select", { class: "pz-mode", "aria-label": "When a prize is won" },
+      h("option", { value: "use" }, "Take it off the list (↺ Reset puts them all back)"),
+      h("option", { value: "keep" }, "Keep it on the list (never runs out)"));
+    modeSel.value = P.keep ? "keep" : "use";
+    modeSel.addEventListener("change", () => { P.keep = modeSel.value === "keep"; saveP(); });
+    const resetBtns = [];
+    const resetBtn = (cls, label) => { const b = h("button", { type: "button", class: cls, onclick: () => resetPrizes(true), title: "Put every prize from your list back in" }, label); resetBtns.push(b); return b; };
     const emptyChk = h("input", { type: "checkbox" }); emptyChk.checked = P.showEmpty !== false;
     emptyChk.addEventListener("change", () => { P.showEmpty = emptyChk.checked; saveP(); if (P.opened < 0 && P.boxes.length) newRound(); });
     function newRound() {
@@ -822,7 +850,7 @@
       boxesEl.style.setProperty("--pz-cols", cols);
       boxesEl.classList.toggle("many", cols > 4);
       const real = P.boxes.filter(Boolean).length;
-      stageMsg.textContent = P.opened >= 0 ? "" : real ? "Pick a box!" : "No prizes left — add more above.";
+      stageMsg.textContent = P.opened >= 0 ? "" : real ? "Pick a box!" : P.full.length ? "All the prizes are given out — press ↺ Reset to put them all back." : "No prizes left — add more above.";
       P.boxes.forEach((name, i) => {
         const isOpen = P.opened === i, show = isOpen || (P.opened >= 0 && P.peek);
         const box = h("button", { type: "button", class: "pz-box" + (isOpen ? " open" : "") + (P.opened >= 0 && !isOpen ? " other" : "") + (show && !isOpen ? " peek" : ""),
@@ -838,11 +866,12 @@
       if (P.opened >= 0 || i >= P.boxes.length) return;
       const name = P.boxes[i];
       P.opened = i;
-      if (!name) { saveP(); drawBoxes(); stageMsg.textContent = "Empty box — better luck next time!"; return; }
+      if (!name) { saveP(); drawBoxes(); stageMsg.textContent = left() || !P.full.length ? "Empty box — better luck next time!" : "Empty box — all the prizes are given out. Press ↺ Reset to put them all back."; return; }
       const p = P.prizes.find(x => x.name === name);
       if (p && !P.keep) { p.qty -= 1; if (p.qty < 1) P.prizes.splice(P.prizes.indexOf(p), 1); }   // "keep on the list" leaves it for next time
       P.given.push({ name, box: i + 1 });
       saveP(); drawBoxes(); drawList(); drawGiven();
+      if (!left() && !P.keep) stageMsg.textContent = "That was the last prize! Press ↺ Reset to put them all back.";
       Confetti.burst(canvas);
       if (soundChk.checked) Sound.chime();
     }
@@ -853,13 +882,13 @@
       if (!P.given.length) { givenList.appendChild(h("li", { class: "help", style: "list-style:none" }, "No prizes given out yet.")); return; }
       P.given.forEach(g => givenList.appendChild(h("li", null, h("strong", null, g.name), h("span", null, ` — box ${g.box}`))));
     }
-    const nextRound = () => { if (!left() && P.showEmpty === false) { stageMsg.textContent = "No prizes left. Add more prizes above."; P.boxes = []; P.opened = -1; saveP(); drawBoxes(); return; } newRound(); };
+    const nextRound = () => { if (!left() && P.showEmpty === false) { P.boxes = []; P.opened = -1; saveP(); drawBoxes(); stageMsg.textContent = P.full.length ? "All the prizes are given out — press ↺ Reset to put them all back." : "No prizes left. Add more prizes above."; return; } newRound(); };
     const peekBtn = () => { if (P.opened < 0) return; P.peek = true; saveP(); drawBoxes(); };
 
     const el = h("div", { class: "cr-view hidden" },
       h("div", { class: "card" },
         h("h2", { class: "section-title" }, "Prizes"),
-        h("p", { class: "help" }, "Add each prize and how many you have. Every time a box is opened, that prize is taken off the list — unless “Keep picked prizes on the list” is ticked below the boxes."),
+        h("p", { class: "help" }, "Add each prize and how many you have — your list is saved. Every time a box is opened, that prize is used up; when they're all gone the boxes are empty, and ↺ Reset puts every prize back."),
         h("div", { class: "rf-form" }, nameIn, h("span", { class: "rf-times" }, "×"), qtyIn, quick,
           h("button", { type: "button", class: "button", onclick: addFromForm }, "Add prize")),
         formMsg,
@@ -868,18 +897,20 @@
         h("div", { class: "cr-row", style: "margin-top:14px" }, h("span", { class: "label-text", style: "margin:0" }, "Prize list"), totalEl),
         list,
         h("div", { class: "actions" },
-          h("button", { type: "button", class: "small-btn danger", onclick: () => { if (P.prizes.length && confirm("Remove all prizes from the list?")) { P.prizes = []; P.boxes = []; P.opened = -1; saveP(); drawList(); drawBoxes(); } } }, "Clear all prizes"))),
+          resetBtn("small-btn", "↺ Reset — put all prizes back"),
+          h("button", { type: "button", class: "small-btn danger", onclick: () => { if (P.full.length && confirm("Delete your whole prize list?")) { P.prizes = []; P.full = []; P.boxes = []; P.opened = -1; saveP(); drawList(); drawBoxes(); } } }, "Delete the whole list"))),
       h("div", { class: "card" },
         h("h2", { class: "section-title" }, "Pick a Box"),
         stage,
         h("div", { class: "actions", style: "justify-content:center" },
           h("button", { type: "button", class: "button cr-go", onclick: nextRound }, "New round"),
           h("button", { type: "button", class: "button secondary", onclick: peekBtn }, "Show the other boxes"),
-          fullscreenBtn(stage, [["New round", nextRound, true], ["Show the other boxes", peekBtn]])),
+          resetBtn("button secondary", "↺ Reset prizes"),
+          fullscreenBtn(stage, [["New round", nextRound, true], ["Show the other boxes", peekBtn], ["↺ Reset prizes", () => resetPrizes(true)]])),
         h("div", { class: "rf-options pz-settings" },
           h("label", { class: "check-line", style: "margin:0" }, "Number of boxes ", countSel),
           h("label", { class: "check-line", style: "margin:0" }, emptyChk, " Show empty boxes when prizes run out"),
-          h("label", { class: "check-line", style: "margin:0", title: "Picked prizes stay on your list, so you can use the same list again and again" }, keepChk, " Keep picked prizes on the list (reuse the same list)"),
+          h("label", { class: "check-line", style: "margin:0" }, "When a prize is won: ", modeSel),
           h("label", { class: "check-line", style: "margin:0" }, soundChk, " Sound"))),
       h("div", { class: "card" },
         h("div", { class: "cr-row" }, h("h2", { class: "section-title", style: "margin:0" }, "Prizes Given Out"),

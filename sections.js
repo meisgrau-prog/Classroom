@@ -53,8 +53,10 @@
     }
     if (item) trail.append(h("span", { class: "tn-sep", html: CHEV }), h("span", { class: "tn-crumb current" }, item));
   }
-  /* "Back" to an overview: when a page like the Student Profile sends you to another tool,
-     Back brings you straight back to it (same student, same spot) instead of all the way out. */
+  /* Back goes UP to the page above this one on the website (a tool → its section's page of
+     choices → the Teacher Area home), not to whatever page you happened to be on before.
+     Exceptions: an overview that sends you into a tool (the Teacher Area home, the Student
+     Profile, Master View, the Gradebook dashboard) — Back brings you straight back to it. */
   let rets = [];                        // a stack of { label, target, go, y } — the newest on top
   const top = () => rets[rets.length - 1];
   function backLabel() {
@@ -72,14 +74,16 @@
       requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: r.y || 0 })));
       return;
     }
-    if (suspended) { history.back(); return; }                                         // e.g. Settings → back to where you were
-    if (cfg && cfg.style !== "bar" && current) { showChooser(true); return; }       // in a tool → back to the choices
-    let sameSite = false; try { sameSite = document.referrer && new URL(document.referrer).origin === location.origin && !/index\.html$|\/$/.test(new URL(document.referrer).pathname); } catch {}
-    if (history.length > 1 && sameSite) history.back(); else location.href = "teacher.html";
+    if (!suspended && cfg && cfg.style !== "bar" && current) {
+      if (fromHome && current === fromHome) { location.href = "teacher.html"; return; }   // opened from the home page → back to it
+      showChooser(true); return;                                                          // in a tool → back to the choices
+    }
+    location.href = "teacher.html";                                                       // a section's page (or Settings) → the Teacher Area home
   }
 
   /* ---------- a section opened as choices ---------- */
-  let cfg = null, chooser = null, current = null, suspended = false;
+  let cfg = null, chooser = null, current = null, suspended = false, fromHome = null, depth = 0;   // depth: tools opened since the choices were last shown
+  const cameFromHome = () => { try { const r = new URL(document.referrer); return r.origin === location.origin && /(^|\/)teacher\.html$/.test(r.pathname); } catch { return false; } };
   function init(c) {
     cfg = Object.assign({ hashPrefix: "" }, c);
     cfg.style = styleOf(c.id);
@@ -88,23 +92,33 @@
     document.body.classList.add("sec-choices");
     cfg.bar().forEach(el => el.classList.add("sec-hide"));
     chooser = h("div", { class: "sec-chooser " + cfg.style, role: "list" });
-    cfg.items.forEach(it => chooser.appendChild(h("button", { type: "button", class: "sec-choice", role: "listitem", "data-key": it.key, onclick: () => openItem(it.key, true) },
+    let lastGroup = null; const grouped = new Set(cfg.items.map(i => i.group).filter(Boolean)).size > 1;
+    cfg.items.forEach(it => {
+      // a heading over each group of tools
+      if (grouped && it.group !== lastGroup) { lastGroup = it.group; chooser.appendChild(h("div", { class: "sec-group-h", role: "presentation" }, it.group)); }
+      chooser.appendChild(h("button", { type: "button", class: "sec-choice", role: "listitem", "data-key": it.key, onclick: () => openItem(it.key, true) },
       h("span", { class: "sec-ico", html: it.icon || "" }),
       h("span", { class: "sec-text" }, h("strong", null, it.label), it.desc ? h("small", null, it.desc) : null),
-      h("span", { class: "sec-go", html: CHEV }))));
+      h("span", { class: "sec-go", html: CHEV })));
+    });
     cfg.place(chooser);
     window.addEventListener("popstate", e => {
       if (suspended || (cfg.ignore && cfg.ignore.test(location.hash))) return;
+      depth = Math.max(0, depth - 1);
       const k = e.state && e.state.sec;
       if (k && cfg.items.some(i => i.key === k)) openItem(k, false); else showChooser(false);
     });
-    if (cfg.initial && cfg.items.some(i => i.key === cfg.initial)) { history.replaceState({ sec: null }, ""); openItem(cfg.initial, true, true); }
+    if (cfg.initial && cfg.items.some(i => i.key === cfg.initial)) { history.replaceState({ sec: null }, ""); openItem(cfg.initial, true, true); if (cameFromHome()) fromHome = cfg.initial; }
     else showChooser(false);
   }
   function showChooser(viaBack) {
     if (!cfg || cfg.style === "bar") return;
-    if (viaBack && history.state && history.state.sec) { history.back(); return; }   // keep the browser's Back in step
-    current = null;
+    if (viaBack && history.state && history.state.sec) {
+      if (history.state.pushed && depth > 0) { history.back(); return; }             // keep the browser's Back in step
+      history.replaceState({ sec: null }, "", location.pathname + location.search);   // the page opened straight into a tool: stay on this page
+    }
+    current = null; fromHome = null;
+    if (!viaBack) { depth = 0; if (history.state && history.state.sec) history.replaceState({ sec: null }, "", location.pathname + location.search); }   // this history entry is now the choices
     cfg.content().forEach(el => el.classList.add("sec-hide"));
     chooser.classList.remove("hidden"); chooser.classList.remove("tt-enter"); void chooser.offsetWidth; chooser.classList.add("tt-enter");
     setTrail(cfg.title);
@@ -113,11 +127,13 @@
   }
   function openItem(key, push, replace) {
     const it = cfg.items.find(i => i.key === key); if (!it) return;
+    if (fromHome && key !== fromHome) fromHome = null;
     current = key;
     chooser.classList.add("hidden");
     cfg.content().forEach(el => el.classList.remove("sec-hide"));
     cfg.open(key);
-    if (push) history[replace ? "replaceState" : "pushState"]({ sec: key }, "", "#" + cfg.hashPrefix + key);
+    if (push && !replace) depth++;
+    if (push) history[replace ? "replaceState" : "pushState"]({ sec: key, pushed: !replace || !!(history.state && history.state.pushed) }, "", "#" + cfg.hashPrefix + key);
     setTrail(cfg.title, it.label);
     window.scrollTo({ top: 0 });
   }

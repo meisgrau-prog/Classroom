@@ -7,10 +7,10 @@
    ============================================================ */
 (function () {
   const KEYS = ["classroom_students_v1", "classroom_raffle_v1", "teacher_prizes_v1", "teacher_phone_log_v1", "teacher_gradebook_v1",
-    "teacher_student_info_v1", "teacher_support_v1", "teacher_attendance_v1", "teacher_seating_v1", "teacher_birthdays_v1",
+    "teacher_student_info_v1", "teacher_support_v1", "teacher_behavior_v1", "teacher_attendance_v1", "teacher_seating_v1", "teacher_birthdays_v1",
     "teacher_home_v1", "teacher_sections_v1", "teacher_timer_v1", "teacher_reports_v1", "teacher_bubbles_v1", "teacher_presenter_v1"];
   const NAMES = { classroom_students_v1: "Class list", classroom_raffle_v1: "Raffle", teacher_prizes_v1: "Prize boxes", teacher_phone_log_v1: "Phone log",
-    teacher_gradebook_v1: "Gradebook", teacher_student_info_v1: "Student info", teacher_support_v1: "Student support", teacher_attendance_v1: "Attendance",
+    teacher_gradebook_v1: "Gradebook", teacher_student_info_v1: "Student info", teacher_support_v1: "Student support", teacher_behavior_v1: "Behavior & notes", teacher_attendance_v1: "Attendance",
     teacher_seating_v1: "Seating charts", teacher_birthdays_v1: "Birthdays", teacher_home_v1: "Home page choices", teacher_sections_v1: "Section choices", teacher_timer_v1: "Timer", teacher_reports_v1: "Report settings & comments", teacher_bubbles_v1: "Bubble sheets & marks", teacher_presenter_v1: "Quiz Presenter question sets" };
   const h = (tag, attrs, ...kids) => { const e = document.createElement(tag); if (attrs) Object.entries(attrs).forEach(([k, v]) => { if (v == null || v === false) return; if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v); }); kids.flat().forEach(k => { if (k != null && k !== false) e.appendChild(typeof k === "string" ? document.createTextNode(k) : k); }); return e; };
 

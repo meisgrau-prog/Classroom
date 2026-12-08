@@ -357,12 +357,17 @@
     const dueBox = h("div", { class: "card pl-box" }, h("h3", null, "Due for a call ", h("span", { class: "pl-count" }, String(dueNames.length))),
       h("p", { class: "help" }, `No contact in ${wk(S.settings.dueWeeks)}.`));
     if (!dueNames.length) dueBox.appendChild(h("p", { class: "pl-none" }, "Everyone has been contacted recently. 👏"));
-    else dueBox.appendChild(h("ul", { class: "stu-mini" + (dueAll ? " all" : "") }, dueNames.slice(0, dueAll ? dueNames.length : 8).map(n => { const l = lastContact(n);
-      return h("li", { onclick: () => openForm({ student: n }) }, h("span", { class: "stu-av grey" }, initials(n)), h("span", { class: "stu-mini-name" }, n),
-        h("small", null, l ? ago(dayDiff(l.ts, today)) : "Never"), h("button", { type: "button", class: "small-btn", onclick: e => { e.stopPropagation(); openForm({ student: n }); } }, "Log")); }),
-      null));
-    if (dueNames.length > 8) dueBox.appendChild(h("button", { type: "button", class: "small-btn stu-mini-more", "aria-expanded": dueAll ? "true" : "false", onclick: () => { dueAll = !dueAll; drawLog(); } },
-      dueAll ? "Show fewer" : `Show all ${dueNames.length}`));
+    else {
+      const dueUl = h("ul", { class: "stu-mini" + (dueAll ? " all" : "") });
+      if (dueNames.length > 6) dueBox.appendChild(listSearch("pl-due", dueUl, "li", { name: ".stu-mini-name", onFilter: on => { dueUl.classList.toggle("searching", on); if (moreBtn) moreBtn.style.display = on ? "none" : ""; } }));
+      dueBox.appendChild(dueUl);
+      dueUl.append(...dueNames.map((n, i) => { const l = lastContact(n);
+      return h("li", { class: i >= 8 ? "mini-extra" : null, onclick: () => openForm({ student: n }) }, h("span", { class: "stu-av grey" }, initials(n)), h("span", { class: "stu-mini-name" }, n),
+        h("small", null, l ? ago(dayDiff(l.ts, today)) : "Never"), h("button", { type: "button", class: "small-btn", onclick: e => { e.stopPropagation(); openForm({ student: n }); } }, "Log")); }));
+    }
+    var moreBtn = dueNames.length > 8 ? h("button", { type: "button", class: "small-btn stu-mini-more", "aria-expanded": dueAll ? "true" : "false", onclick: () => { dueAll = !dueAll; drawLog(); } },
+      dueAll ? "Show fewer" : `Show all ${dueNames.length}`) : null;
+    if (moreBtn) dueBox.appendChild(moreBtn);
     const fuBox = h("div", { class: "card pl-box" }, h("h3", null, "Follow-ups ", h("span", { class: "pl-count" }, String(fus.length))));
     if (!fus.length) fuBox.appendChild(h("p", { class: "pl-none" }, "No open follow-ups."));
     else fus.slice(0, 8).forEach(c => fuBox.appendChild(followCard(c, true)));
@@ -433,11 +438,14 @@
     p.appendChild(h("div", { class: "card pl-bar" }, h("label", null, "Type ", sel),
       h("button", { type: "button", class: "button secondary", onclick: () =>
         printCalls("Open Follow-ups", fus.slice().sort((a, b) => a.ts < b.ts ? 1 : -1), fuType ? CAT[fuType].label : "") }, "Print follow-ups")));
+    const fuWrap = h("div");
+    if (new Set(fus.map(c => c.student)).size > 6) p.appendChild(h("div", { class: "card pl-bar" }, listSearch("pl-fu", fuWrap, ".pl-fu", { name: ".pl-fu-top strong" })));
+    p.appendChild(fuWrap);
     groups.forEach(([title, list, tone]) => {
       const card = h("div", { class: "card" }, h("h3", { class: "pl-group " + tone }, title, h("span", { class: "pl-count" }, String(list.length))));
       if (!list.length) card.appendChild(h("p", { class: "pl-none" }, "None."));
       list.forEach(c => card.appendChild(followCard(c, false)));
-      p.appendChild(card);
+      fuWrap.appendChild(card);
     });
   }
 

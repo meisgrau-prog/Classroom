@@ -178,6 +178,24 @@
         table(["Date", "Status", notes ? "Note" : null].filter(Boolean), D.list.map(x => h("tr", null, h("td", { class: "tp-date" }, fmtDate(x.date)), h("td", null, h("span", { class: "tp-att " + x.status }, ATT[x.status])), notes ? h("td", { class: "tp-note" }, x.note) : null)), "tp-compact")) : null);
   }
 
+  /* ---------- Behavior & notes ---------- */
+  const BTYPE = { infraction: "Infraction", positive: "Positive", note: "Note" };
+  // private notes (the "Note" kind and the written notes) only when private notes are included
+  function behaviorData(name, from, to) { const S = read("teacher_behavior_v1") || {}; return (S.entries || []).filter(e => e.student === name && e.date >= from && e.date <= to).sort((a, b) => (a.date + (a.time || "")) < (b.date + (b.time || "")) ? -1 : 1); }
+  function behaviorSection(name, from, to, notes) {
+    const list = behaviorData(name, from, to).filter(e => notes || e.type !== "note");
+    const n = k => list.filter(e => e.type === k).length;
+    const sub = list.length ? [`${n("infraction")} infraction${n("infraction") === 1 ? "" : "s"}`, `${n("positive")} positive`].concat(notes ? [`${n("note")} note${n("note") === 1 ? "" : "s"}`] : []).join(" · ") : null;
+    if (!list.length) return section(notes ? "Behavior & Notes" : "Behavior", null, h("p", { class: "tp-empty" }, "Nothing noted for these dates."));
+    return section(notes ? "Behavior & Notes" : "Behavior", sub,
+      table(["Date", "Kind", "What", "What was done", notes ? "Notes" : null].filter(Boolean), list.map(e => h("tr", { "data-behavior": e.id },
+        h("td", { class: "tp-date" }, fmtDate(e.date), h("small", null, [e.time ? new Date("2000-01-01T" + e.time).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "", e.period || ""].filter(Boolean).join(" · "))),
+        h("td", null, h("span", { class: "tp-bh " + e.type }, BTYPE[e.type] || e.type)),
+        h("td", null, (e.cats || []).join(", ") || "—"),
+        h("td", null, (e.actions || []).join(", ") || "—"),
+        notes ? h("td", { class: "tp-note" }, e.note || "") : null))));
+  }
+
   /* ---------- class summary (one page, every student) ---------- */
   function classSummary(names, from, to) {
     const G = read("teacher_gradebook_v1");
@@ -190,12 +208,13 @@
         (() => { const A = attendanceData(n, from, to); return [h("td", { class: "num" }, A.taken ? String(A.c.A) : "—"), h("td", { class: "num" }, A.taken ? String(A.c.L) : "—"),
           h("td", { class: "num" }, A.pct == null ? "—" : h("span", { class: "tp-pct " + (A.pct >= 95 ? "g" : A.pct >= 85 ? "y" : "r") }, A.pct + "%"))]; })(),
         h("td", { class: "num" }, String((phone.calls || []).filter(c => c.student === n && c.ts.slice(0, 10) >= from && c.ts.slice(0, 10) <= to).length)),
-        h("td", { class: "num" }, String((sup.entries || []).filter(e => e.student === n && e.date >= from && e.date <= to).length))); });
-    return section("Class Summary", `${names.length} students`, table(["Student", ...cats.map(c => ({ t: c.name, cls: "num" })), { t: "Overall", cls: "num" }, { t: "Absent", cls: "num" }, { t: "Late", cls: "num" }, { t: "Attend.", cls: "num" }, { t: "Contacts", cls: "num" }, { t: "Support", cls: "num" }], rows, "tp-compact"));
+        h("td", { class: "num" }, String((sup.entries || []).filter(e => e.student === n && e.date >= from && e.date <= to).length)),
+        h("td", { class: "num" }, String(behaviorData(n, from, to).filter(e => e.type === "infraction").length))); });
+    return section("Class Summary", `${names.length} students`, table(["Student", ...cats.map(c => ({ t: c.name, cls: "num" })), { t: "Overall", cls: "num" }, { t: "Absent", cls: "num" }, { t: "Late", cls: "num" }, { t: "Attend.", cls: "num" }, { t: "Contacts", cls: "num" }, { t: "Support", cls: "num" }, { t: "Infract.", cls: "num" }], rows, "tp-compact"));
   }
 
   /* ---------- one student's report ---------- */
-  const SECTIONS = [["info", "Student information"], ["grades", "Grades"], ["gradesDetail", "Every grade (detail)"], ["attendance", "Attendance"], ["calls", "Parent contact log"], ["goals", "Goals & progress"], ["support", "Student support"]];
+  const SECTIONS = [["info", "Student information"], ["grades", "Grades"], ["gradesDetail", "Every grade (detail)"], ["attendance", "Attendance"], ["calls", "Parent contact log"], ["goals", "Goals & progress"], ["support", "Student support"], ["behavior", "Behavior & notes"]];
   function report(name, o) {
     const page = h("article", { class: "tp-page" });
     const tch = teacher(), gr = grade();
@@ -214,6 +233,7 @@
     if (o.calls) page.appendChild(callsSection(name, o.from, o.to, o.notes));
     if (o.goals) page.appendChild(goalsSection(name, o.notes));
     if (o.support) page.appendChild(supportSection(name, o.from, o.to, o.notes));
+    if (o.behavior) page.appendChild(behaviorSection(name, o.from, o.to, o.notes));
     page.appendChild(h("footer", { class: "tp-foot" }, h("span", null, o.notes ? "Confidential — for school use" : "Prepared for the family"), h("span", null, tch ? "Prepared by " + tch : "")));
     return page;
   }
@@ -249,7 +269,7 @@
     const msg = h("p", { class: "status err" });
     overlay.appendChild(h("div", { class: "pl-form tp-dialog" },
       h("div", { class: "pl-form-head" }, h("div", null, h("small", null, "Print"), h("h2", null, opts.title || "Student Report")), h("button", { type: "button", class: "pl-x", "aria-label": "Close", onclick: () => overlay.remove() }, "×")),
-      h("p", { class: "pl-label" }, "Student"), who,
+      h("p", { class: "pl-label" }, "Student"), who, names.length > 6 ? selectSearch(who) : null,
       h("p", { class: "pl-label" }, "Dates"),
       h("div", { class: "tp-dates" }, from, h("span", null, "to"), to,
         h("span", { class: "pl-seg" },
@@ -257,7 +277,7 @@
           h("button", { type: "button", class: "pl-seg-btn", onclick: () => { const d = new Date(); preset(iso(new Date(d.getFullYear(), d.getMonth(), 1)), today()); } }, "This month"),
           h("button", { type: "button", class: "pl-seg-btn", onclick: () => preset("2000-01-01", today()) }, "Everything"))),
       h("p", { class: "pl-label" }, "Include"), h("div", { class: "tp-opts" }, checks),
-      h("label", { class: "check-line tp-opt" }, notes, " Include private notes (call notes, support notes)"),
+      h("label", { class: "check-line tp-opt" }, notes, " Include private notes (call notes, support notes, behavior notes)"),
       sumLine, msg,
       h("div", { class: "pl-actions" },
         h("button", { type: "button", class: "button secondary", onclick: () => overlay.remove() }, "Cancel"),
@@ -286,7 +306,8 @@
     gradebook: { title: "Grade Report", sections: ["grades", "gradesDetail"], summary: true },
     support: { title: "Student Support Report", sections: ["goals", "support"] },
     info: { title: "Student Information", sections: ["info"], notes: false },
-    attendance: { title: "Attendance Report", sections: ["attendance"], summary: true }
+    attendance: { title: "Attendance Report", sections: ["attendance"], summary: true },
+    behavior: { title: "Behavior & Notes", sections: ["behavior"] }
   };
   function addPrintButtons() {
     Object.entries(TOOL_PRINT).forEach(([id, o]) => {
@@ -298,5 +319,5 @@
   }
   document.addEventListener("DOMContentLoaded", () => { addPrintButtons(); new MutationObserver(addPrintButtons).observe(document.body, { childList: true, subtree: true }); });
 
-  window.TeacherPrint = { classSummary, attendanceData, attendanceSection, dialog, report, printPages, infoSection, gradesSection, callsSection, supportSection, goalsSection, goalsData, gradeData, callsData, supportData, infoData, students, absentToday, schoolYearStart, today, fmtDate, pretty, tone };
+  window.TeacherPrint = { behaviorData, behaviorSection, classSummary, attendanceData, attendanceSection, dialog, report, printPages, infoSection, gradesSection, callsSection, supportSection, goalsSection, goalsData, gradeData, callsData, supportData, infoData, students, absentToday, schoolYearStart, today, fmtDate, pretty, tone };
 })();

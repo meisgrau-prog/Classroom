@@ -5,11 +5,13 @@
    ============================================================ */
 (function () {
   const TEACHER = [
+    ["master", "Master View", "MasterView", ["transcript.js", "behavior.js", "master.js"]],
     ["profile", "Student Profile", "StudentProfile", ["transcript.js", "profile.js"]],
     ["phonelog", "Phone Log", "PhoneLog", ["phonelog.js"]],
     ["gradebook", "Gradebook", "Gradebook", ["gradebook.js"]],
     ["info", "Student Info", "StudentInfo", ["studentinfo.js"]],
     ["support", "Student Support", "StudentSupport", ["support.js"]],
+    ["behavior", "Behavior & Notes", "BehaviorNotes", ["transcript.js", "behavior.js"]],
     ["pdfjoin", "PDF Tools", "PdfJoiner", ["pdfjoin.js"]],
     ["reports", "Reports", "Reports", ["transcript.js", "reports.js"]],
     ["presenter", "Quiz Presenter", "QuizPresenter", ["presenter.js"]],
@@ -19,7 +21,7 @@
   ];
   const CLASSROOM = [["students", "Students"], ["groups", "Group Maker"], ["number", "Random Number"], ["picker", "Random Student"], ["raffle", "Raffle"], ["prizes", "Prize Boxes"], ["timer", "Timer"]];
   const CLASS_LIST = ["classroom_students_v1"];
-  const RECORDS = ["teacher_seating_v1", "teacher_attendance_v1", "teacher_phone_log_v1", "teacher_gradebook_v1", "teacher_student_info_v1", "teacher_support_v1", "classroom_raffle_v1", "teacher_prizes_v1", "teacher_reports_v1", "teacher_bubbles_v1", "teacher_presenter_v1"];
+  const RECORDS = ["teacher_seating_v1", "teacher_attendance_v1", "teacher_phone_log_v1", "teacher_gradebook_v1", "teacher_student_info_v1", "teacher_support_v1", "teacher_behavior_v1", "classroom_raffle_v1", "teacher_prizes_v1", "teacher_reports_v1", "teacher_bubbles_v1", "teacher_presenter_v1"];
 
   const cache = {};
   async function get(path) {

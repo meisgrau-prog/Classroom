@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Teacher Portal – Rabbi Eisgrau</title>
-  <link rel="stylesheet" href="style.css?v=20261267">
-  <script src="data.js?v=20261267"></script>
-  <script src="common.js?v=20261267"></script>
-  <script src="sync.js?v=20261267"></script>
-  <script src="sections.js?v=20261267"></script>
+  <link rel="stylesheet" href="style.css?v=20261273">
+  <script src="data.js?v=20261273"></script>
+  <script src="common.js?v=20261273"></script>
+  <script src="sync.js?v=20261273"></script>
+  <script src="sections.js?v=20261273"></script>
 </head>
 <body class="portal tshell">
   <aside class="ts-side">
@@ -20,8 +20,11 @@
   <div class="ts-main">
 
   <main>
+    <!-- while it checks whether you're already signed in (so the sign-in form doesn't flash) -->
+    <section id="pp-opening" class="card pp-opening" aria-live="polite"><span class="pp-spin" aria-hidden="true"></span> Opening your settings…</section>
+
     <!-- ================= SIGN IN (password) ================= -->
-    <section id="signin" class="card">
+    <section id="signin" class="card hidden">
       <h1 class="page-title">Teacher Portal</h1>
       <hr class="rule">
       <div class="field">
@@ -341,11 +344,11 @@
   </div>
   </div>
 
-  <script src="portal.js?v=20261267"></script>
-  <script src="classroom.js?v=20261267"></script>
-  <script src="parentlist.js?v=20261267"></script>
-  <script src="offline.js?v=20261267"></script>
-  <script src="backup.js?v=20261267"></script>
-  <script src="teacherhome.js?v=20261267"></script>
+  <script src="portal.js?v=20261273"></script>
+  <script src="classroom.js?v=20261273"></script>
+  <script src="parentlist.js?v=20261273"></script>
+  <script src="offline.js?v=20261273"></script>
+  <script src="backup.js?v=20261273"></script>
+  <script src="teacherhome.js?v=20261273"></script>
 </body>
 </html>

@@ -12,6 +12,7 @@
     teacher_gradebook_v1: { section: "gradebook", name: "Gradebook", describe: descGrades },
     teacher_student_info_v1: { section: "info", name: "Student Info", describe: descInfo },
     teacher_support_v1: { section: "support", name: "Student Support", describe: descSupport },
+    teacher_behavior_v1: { section: "behavior", name: "Behavior & Notes", describe: descBehavior },
     teacher_attendance_v1: { section: "attendance", name: "Attendance", describe: descAttendance },
     teacher_seating_v1: { section: "seating", name: "Seating Chart", describe: () => "Changed the seating chart" }
   };
@@ -56,6 +57,16 @@
       return `Changed an entry for ${n.student}`; }
     if (d.added.length || d.removed.length || d.changed.length) return "Changed " + plural(d.added.length + d.removed.length + d.changed.length, "entry").replace("entrys", "entries");
     return "Changed Student Support settings";
+  }
+  function descBehavior(prev, next) {
+    const a = parse(prev) || {}, b = parse(next) || {};
+    const d = diffBy(a.entries, b.entries, e => e.id);
+    const kind = e => ({ infraction: "an infraction", positive: "a positive", note: "a note" })[e.type] || "a note";
+    if (d.added.length && !d.removed.length && !d.changed.length) return d.added.length === 1 ? `Noted ${kind(d.added[0])} for ${d.added[0].student}` : `Noted ${kind(d.added[0])} for ${plural(d.added.length, "student")}`;
+    if (d.removed.length === 1 && !d.added.length) return `Deleted ${kind(d.removed[0])} for ${d.removed[0].student}`;
+    if (d.changed.length === 1) return `Changed ${kind(d.changed[0][1])} for ${d.changed[0][1].student}`;
+    if (d.added.length || d.removed.length || d.changed.length) return "Changed " + plural(d.added.length + d.removed.length + d.changed.length, "entry").replace("entrys", "entries");
+    return "Changed Behavior & Notes settings";
   }
   function descInfo(prev, next) {
     const a = parse(prev) || {}, b = parse(next) || {};

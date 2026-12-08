@@ -86,6 +86,8 @@
       tile("Parent contacts", String(calls.length), last ? "Last: " + P().fmtDate(last.ts) : "None in these dates", calls.length ? "" : "t-r", "phonelog"),
       tile("Open follow-ups", String(fus.length), fus.length ? fus.map(c => c.followUp.due ? "due " + P().fmtDate(c.followUp.due) : "no date").slice(0, 2).join(", ") : "All caught up", fus.length ? "t-y" : "t-g", "phonelog"),
       (() => { const A = P().attendanceData(name, from, to); return tile("Attendance", A.pct == null ? "—" : A.pct + "%", A.taken ? `${A.c.A} absent · ${A.c.L} late · ${A.c.E} excused` : "Not taken yet", A.pct == null ? "" : A.pct >= 95 ? "t-g" : A.pct >= 85 ? "t-y" : "t-r", "attendance"); })(),
+      (() => { const B = P().behaviorData ? P().behaviorData(name, from, to) : [], n = k => B.filter(e => e.type === k).length, inf = n("infraction");
+        return tile("Behavior", String(inf), `infraction${inf === 1 ? "" : "s"} · ${n("positive")} positive · ${n("note")} note${n("note") === 1 ? "" : "s"}`, inf >= 5 ? "t-r" : inf ? "t-y" : B.length ? "t-g" : "", "behavior"); })(),
       tile("Support", String(sup.length), `${sup.filter(e => e.outcome === "worked").length} worked · ${sup.filter(e => e.kind === "plan").length} planned`, "", "support")));
 
     // sections (same as the printout)
@@ -95,6 +97,11 @@
     root.appendChild(card("phonelog", "Phone Log", P().callsSection(name, from, to, true)));
     if (P().goalsSection) root.appendChild(card("support", "Goals & Progress", P().goalsSection(name, true)));
     root.appendChild(card("support", "Student Support", P().supportSection(name, from, to, true)));
+    if (P().behaviorSection && toolBtn("behavior")) {
+      const bc = card("behavior", "Behavior & Notes", P().behaviorSection(name, from, to, true));
+      bc.querySelector(".spf-card-tools").prepend(h("button", { type: "button", class: "small-btn", onclick: () => { if (window.BehaviorNotes) BehaviorNotes.addFor(name); goTool("behavior"); } }, "+ Add note"));
+      root.appendChild(bc);
+    }
     root.appendChild(card("info", "Student Info", P().infoSection(name)));
     // every call and support entry can be edited or deleted right here
     const actions = (sel, edit, del, what) => root.querySelectorAll(sel).forEach(tr => {
@@ -106,6 +113,7 @@
     });
     const rawDel = (key, list, id) => { try { const d = JSON.parse(localStorage.getItem(key) || "{}"); d[list] = (d[list] || []).filter(x => x.id !== id); localStorage.setItem(key, JSON.stringify(d)); } catch {} };
     actions("tr[data-call]", window.PhoneLog && PhoneLog.editCall, id => window.PhoneLog ? PhoneLog.deleteCall(id) : rawDel("teacher_phone_log_v1", "calls", id), "call");
+    actions("tr[data-behavior]", window.BehaviorNotes && BehaviorNotes.editEntry, id => window.BehaviorNotes ? BehaviorNotes.deleteEntry(id) : rawDel("teacher_behavior_v1", "entries", id), "note");
     actions("tr[data-support]", window.StudentSupport && StudentSupport.editEntry, id => window.StudentSupport ? StudentSupport.deleteEntry(id) : rawDel("teacher_support_v1", "entries", id), "entry");
   }
   // redraw after a change made in an edit window
