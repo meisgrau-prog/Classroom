@@ -132,26 +132,26 @@
       h("button", { type: "button", class: "sc-tab sc-tab-add", onclick: addChart, title: "Make another seating chart" }, "+ New chart")));
     root.appendChild(h("div", { class: "card sc-bar" },
       h("div", { class: "sc-charts" }, h("strong", { class: "sc-cur" }, c.name), h("span", { class: "sc-saved" }, "✓ Saved"),
-        h("button", { type: "button", class: "small-btn", onclick: saveCopy, title: "Keep this chart as it is and save a copy you can change" }, "💾 Save as a new chart"),
+        h("button", { type: "button", class: "small-btn", onclick: saveCopy, title: "Keep this chart as it is and save a copy you can change" }, "Save as a new chart"),
         S.charts.length > 1 ? [h("button", { type: "button", class: "small-btn", "aria-label": "Move tab left", disabled: S.charts[0] === c ? true : null, onclick: () => moveTab(-1) }, "‹"),
           h("button", { type: "button", class: "small-btn", "aria-label": "Move tab right", disabled: S.charts[S.charts.length - 1] === c ? true : null, onclick: () => moveTab(1) }, "›")] : null,
         h("button", { type: "button", class: "small-btn", onclick: () => { const n = prompt("Rename this chart:", c.name); if (n) { c.name = n.trim() || c.name; save(); draw(); } } }, "Rename"),
         S.charts.length > 1 ? h("button", { type: "button", class: "small-btn danger", onclick: () => { if (!confirm(`Delete the chart “${c.name}”?`)) return; S.charts = S.charts.filter(x => x !== c); S.current = S.charts[0].id; save(); draw(); } }, "Delete") : null),
       h("div", { class: "pl-seg sc-mode" },
-        h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": mode === "seat" ? "true" : "false", onclick: () => { mode = "seat"; selDesk = null; draw(); } }, "👤 Names into desks"),
-        h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": mode === "layout" ? "true" : "false", onclick: () => { mode = "layout"; pickName = null; draw(); } }, "🪑 Set up desks / tables"))));
+        h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": mode === "seat" ? "true" : "false", onclick: () => { mode = "seat"; selDesk = null; draw(); } }, "Names into desks"),
+        h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": mode === "layout" ? "true" : "false", onclick: () => { mode = "layout"; pickName = null; draw(); } }, "Set up desks / tables"))));
     // tools for the mode
     const tools = h("div", { class: "card sc-tools" });
     if (mode === "layout") { layoutTools(c, tools);
     } else {
       tools.append(
-        h("button", { type: "button", class: "small-btn", onclick: () => { fill(c, true); } }, "🔀 Shuffle names into desks"),
+        h("button", { type: "button", class: "small-btn", onclick: () => { fill(c, true); } }, "Shuffle names into desks"),
         h("button", { type: "button", class: "small-btn", onclick: () => { fill(c, false); } }, "A–Z into desks"),
         h("button", { type: "button", class: "small-btn", onclick: () => { fill(c, true, true); } }, "Fill the empty desks"),
         h("button", { type: "button", class: "small-btn danger", onclick: () => { if (Object.keys(c.seats).length && confirm("Take every name out of the desks?")) { c.seats = {}; save(); draw(); } } }, "Clear all desks"),
         h("span", { class: "sc-sep" }),
         h("button", { type: "button", class: "small-btn sc-fs-btn", onclick: () => fullscreen() }, isFull() ? "✕ Exit full screen" : "⛶ Full screen"),
-        h("button", { type: "button", class: "small-btn", onclick: () => print(c) }, "🖨 Print"),
+        h("button", { type: "button", class: "small-btn", onclick: () => print(c) }, "Print"),
         h("button", { type: "button", class: "small-btn", onclick: () => excel(c) }, "⬇ Excel"));
     }
     root.appendChild(tools);
@@ -188,7 +188,7 @@
       mode === "seat" ? h("p", { class: "help" }, "Drag a name into a desk — or click a name, then click a desk. Drag a name back here to take it out of its desk.") : h("p", { class: "help" }, "Switch to “Names into desks” to place them."),
       left.length > 6 ? listSearch("seating", () => sideEl, ".sc-chip", { cls: "sc-search" }) : null,
       h("div", { class: "sc-list" }, left.map(n => {
-        const chip = h("span", { class: "sc-chip" + (pickName === n ? " picked" : "") + (away.includes(n) ? " away" : ""), tabindex: "0", "data-name": n }, n);
+        const chip = h("span", { class: "sc-chip" + (pickName === n ? " picked" : "") + (away.includes(n) ? " away" : ""), tabindex: "0", "data-name": n }, listName(n));
         if (mode === "seat") { dragName(chip, n, null); chip.addEventListener("keydown", e => { if (e.key === "Enter") { pickName = pickName === n ? null : n; draw(); } }); }
         return chip;
       }), !left.length && students().length ? h("p", { class: "th-none" }, "Everyone has a seat. ✓") : null, !students().length ? h("p", { class: "th-none" }, "Add your class list first (Classroom Tools → Students).") : null));
@@ -286,10 +286,10 @@
 
   /* ---------- 1. what kind of seating  2. how many  3. build — then fine-tune single desks ---------- */
   const KINDS = [
-    ["rows", "🪑 Single desks in rows", "Each student has their own desk, in straight rows"],
-    ["pairs", "👥 Desks in pairs", "Two desks side by side, in rows"],
-    ["groups", "🔲 Desks pushed together in groups", "Groups of desks facing each other (2, 3, 4, 5, 6 or 8 — or mixed)"],
-    ["tables", "🟫 Long tables", "Rows of tables with several seats at each table"],
+    ["rows", "Single desks in rows", "Each student has their own desk, in straight rows"],
+    ["pairs", "Desks in pairs", "Two desks side by side, in rows"],
+    ["groups", "Desks pushed together in groups", "Groups of desks facing each other (2, 3, 4, 5, 6 or 8 — or mixed)"],
+    ["tables", "Long tables", "Rows of tables with several seats at each table"],
     ["ushape", "⊔ U-shape (horseshoe)", "Desks around the sides and back, open toward the board"]
   ];
   function layoutTools(c, tools) {

@@ -202,7 +202,7 @@
     const cats = G && G.settings ? G.settings.cats.filter(c => c.better !== "text" && c.show !== false) : [];
     const phone = read("teacher_phone_log_v1") || {}, sup = read("teacher_support_v1") || {};
     const rows = names.map(n => { const D = gradeData(n, from, to);
-      return h("tr", null, h("td", { class: "tp-nowrap" }, h("b", null, n)),
+      return h("tr", null, h("td", { class: "tp-nowrap" }, h("b", null, listName(n))),
         cats.map(c => { const x = D && D.cats.find(y => y.c.id === c.id); return h("td", { class: "num" }, x && x.n ? (x.pct != null ? h("span", { class: "tp-pct " + tone(x.pct, D) }, x.text) : x.text) : "—"); }),
         h("td", { class: "num strong" }, D && D.overall != null ? Math.round(D.overall) + "%" : "—"),
         (() => { const A = attendanceData(n, from, to); return [h("td", { class: "num" }, A.taken ? String(A.c.A) : "—"), h("td", { class: "num" }, A.taken ? String(A.c.L) : "—"),
@@ -213,8 +213,144 @@
     return section("Class Summary", `${names.length} students`, table(["Student", ...cats.map(c => ({ t: c.name, cls: "num" })), { t: "Overall", cls: "num" }, { t: "Absent", cls: "num" }, { t: "Late", cls: "num" }, { t: "Attend.", cls: "num" }, { t: "Contacts", cls: "num" }, { t: "Support", cls: "num" }, { t: "Infract.", cls: "num" }], rows, "tp-compact"));
   }
 
+  /* ---------- trends over time: graphs ---------- */
+  // the first day anything was recorded (so "Everything" doesn't start in the year 2000)
+  function firstDataDay() {
+    let m = "9999";
+    const A = read("teacher_attendance_v1"); Object.keys((A && A.days) || {}).forEach(d => { if (d < m) m = d; });
+    const B = read("teacher_behavior_v1"); ((B && B.entries) || []).forEach(e => { if (e.date && e.date < m) m = e.date; });
+    const C = read("teacher_phone_log_v1"); ((C && C.calls) || []).forEach(c => { if (c.ts && c.ts.slice(0, 10) < m) m = c.ts.slice(0, 10); });
+    const G = read("teacher_gradebook_v1"); Object.values((G && G.grades) || {}).forEach(s => Object.values(s || {}).forEach(ds => Object.keys(ds || {}).forEach(d => { if (/^\d{4}-\d\d-\d\d$/.test(d) && d < m) m = d; })));
+    return m === "9999" ? null : m;
+  }
+  // split the dates into days, weeks or months
+  function buckets(from, to) {
+    const first = firstDataDay(); if (first && first > from) from = first;
+    if (from > to) return [];
+    const a = parseDay(from), b = parseDay(to), days = Math.round((b - a) / 864e5) + 1, out = [];
+    const step = days <= 21 ? "day" : days <= 200 ? "week" : "month";
+    let d = new Date(a);
+    if (step === "week") d.setDate(d.getDate() - d.getDay());
+    if (step === "month") d = new Date(d.getFullYear(), d.getMonth(), 1);
+    while (d <= b) {
+      const s = new Date(d);
+      if (step === "day") d.setDate(d.getDate() + 1); else if (step === "week") d.setDate(d.getDate() + 7); else d = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+      const e = new Date(d); e.setDate(e.getDate() - 1);
+      const f = iso(s) < from ? from : iso(s), t = iso(e) > to ? to : iso(e);
+      out.push({ from: f, to: t, label: step === "month" ? s.toLocaleDateString("en-US", { month: "short", year: "2-digit" }) : s.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+        long: step === "day" ? fmtDate(f) : step === "week" ? "Week of " + fmtDate(iso(s)) : s.toLocaleDateString("en-US", { month: "long", year: "numeric" }) });
+    }
+    return out;
+  }
+  function trendData(names, from, to) {
+    const bk = buckets(from, to);
+    const avg = a => { const x = a.filter(v => v != null); return x.length ? Math.round(x.reduce((s, v) => s + v, 0) / x.length * 10) / 10 : null; };
+    return { bk,
+      att: bk.map(b => { const c = { P: 0, A: 0, L: 0, E: 0 }; names.forEach(n => { const D = attendanceData(n, b.from, b.to); Object.keys(c).forEach(k => c[k] += D.c[k]); }); const base = c.P + c.A + c.L; return base ? Math.round((c.P + c.L) / base * 1000) / 10 : null; }),
+      grade: bk.map(b => avg(names.map(n => { const D = gradeData(n, b.from, b.to); return D && D.overall != null ? D.overall : null; }))),
+      inf: bk.map(b => names.reduce((s, n) => s + behaviorData(n, b.from, b.to).filter(e => e.type === "infraction").length, 0)),
+      pos: bk.map(b => names.reduce((s, n) => s + behaviorData(n, b.from, b.to).filter(e => e.type === "positive").length, 0)),
+      calls: bk.map(b => names.reduce((s, n) => s + callsData(n, b.from, b.to).calls.length, 0)) };
+  }
+  const SVGNS = "http://www.w3.org/2000/svg";
+  const sv = (tag, attrs, ...kids) => { const e = document.createElementNS(SVGNS, tag); Object.entries(attrs || {}).forEach(([k, v]) => v != null && e.setAttribute(k, v)); kids.forEach(k => k != null && e.appendChild(typeof k === "string" ? document.createTextNode(k) : k)); return e; };
+  // one chart: a line (percent over time) or bars (counts over time); hover shows the numbers; a table is underneath
+  function chart(o) {
+    const W = 640, H = 230, L = 40, R = 12, T = 14, B = 30, pw = W - L - R, ph = H - T - B, n = o.labels.length;
+    const vals = o.series.flatMap(s => s.values).filter(v => v != null);
+    const wrap = h("figure", { class: "tc-chart" }, h("figcaption", { class: "tc-title" }, o.title, o.sub ? h("small", null, o.sub) : null));
+    if (!n || !vals.length) { wrap.appendChild(h("p", { class: "tp-empty" }, "Nothing recorded for these dates yet.")); return wrap; }
+    let lo = 0, hi, step;
+    if (o.kind === "line") { hi = Math.max(100, Math.ceil(Math.max(...vals) / 10) * 10); lo = Math.max(0, Math.floor((Math.min(...vals) - 5) / 10) * 10); step = hi - lo <= 50 ? 10 : 20; lo = hi - Math.ceil((hi - lo) / step) * step; }
+    else { const mx = Math.max(1, ...vals), raw = Math.ceil(mx / 4); step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find(s => s >= raw) || raw; hi = step * Math.ceil(mx / step); }
+    const y = v => T + ph - (v - lo) / (hi - lo) * ph, slot = pw / n, xc = i => L + slot * (i + .5);
+    const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, class: "tc-svg", role: "img", "aria-label": o.title });
+    const ticks = Math.round((hi - lo) / step); for (let i = 0; i <= ticks; i++) { const v = lo + (hi - lo) * i / ticks, yy = y(v);
+      svg.appendChild(sv("line", { x1: L, x2: W - R, y1: yy, y2: yy, class: i ? "tc-grid" : "tc-base" }));
+      svg.appendChild(sv("text", { x: L - 6, y: yy + 4, class: "tc-ax", "text-anchor": "end" }, (Math.round(v * 10) / 10) + (o.unit || ""))); }
+    const every = Math.ceil(n / 8);
+    o.labels.forEach((l, i) => { if (i % every === 0) svg.appendChild(sv("text", { x: xc(i), y: H - 10, class: "tc-ax", "text-anchor": "middle" }, l)); });
+    const tip = h("div", { class: "tc-tip", hidden: true });
+    const show = (i, x) => { tip.hidden = false; tip.innerHTML = ""; tip.append(h("div", { class: "tc-tip-h" }, o.longs[i]),
+      ...o.series.map(s => h("div", { class: "tc-tip-r" }, h("i", { style: { background: s.color } }), h("strong", null, s.values[i] == null ? "—" : s.values[i] + (o.unit || "")), " " + s.name)));
+      const box = wrap.querySelector(".tc-plot").getBoundingClientRect(), px = x / W * box.width; tip.style.left = Math.min(Math.max(px, 70), box.width - 70) + "px"; };
+    const hide = () => { tip.hidden = true; if (hair) hair.setAttribute("opacity", 0); };
+    let hair = null;
+    if (o.kind === "line") {
+      const s = o.series[0]; let d = "", pen = false;
+      s.values.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + xc(i).toFixed(1) + " " + y(v).toFixed(1); pen = true; });
+      svg.appendChild(sv("path", { d, class: "tc-line", stroke: s.color }));
+      s.values.forEach((v, i) => { if (v != null && (n <= 40)) svg.appendChild(sv("circle", { cx: xc(i), cy: y(v), r: 4, fill: s.color, class: "tc-dot" })); });
+      hair = sv("line", { y1: T, y2: T + ph, class: "tc-hair", opacity: 0 }); svg.appendChild(hair);
+      const hit = sv("rect", { x: L, y: T, width: pw, height: ph, fill: "transparent" });
+      hit.addEventListener("pointermove", e => { const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W, i = Math.max(0, Math.min(n - 1, Math.floor((x - L) / slot)));
+        hair.setAttribute("x1", xc(i)); hair.setAttribute("x2", xc(i)); hair.setAttribute("opacity", 1); show(i, xc(i)); });
+      hit.addEventListener("pointerleave", hide); svg.appendChild(hit);
+    } else {
+      const k = o.series.length, gap = 2, bw = Math.max(2, Math.min(28, (slot * .72 - gap * (k - 1)) / k));
+      o.series.forEach((s, j) => s.values.forEach((v, i) => { if (!v) return;
+        const x = xc(i) - (bw * k + gap * (k - 1)) / 2 + j * (bw + gap), top = y(v), base = y(0), r = Math.min(4, bw / 2, base - top);
+        const bar = sv("path", { d: `M${x} ${base}V${top + r}Q${x} ${top} ${x + r} ${top}H${x + bw - r}Q${x + bw} ${top} ${x + bw} ${top + r}V${base}Z`, fill: s.color, class: "tc-bar" });
+        bar.addEventListener("pointerenter", () => show(i, xc(i))); bar.addEventListener("pointerleave", hide); svg.appendChild(bar); }));
+      // hover anywhere over a column
+      o.labels.forEach((_, i) => { const hit = sv("rect", { x: L + slot * i, y: T, width: slot, height: ph, fill: "transparent" }); hit.addEventListener("pointerenter", () => show(i, xc(i))); hit.addEventListener("pointerleave", hide); svg.insertBefore(hit, svg.firstChild); });
+    }
+    wrap.appendChild(h("div", { class: "tc-plot" }, svg, tip));
+    const fileName = (o.fileName || o.title).replace(/[\\/:*?"<>|]+/g, "-");
+    wrap.querySelector(".tc-title").appendChild(h("span", { class: "tc-tools" },
+      h("button", { type: "button", class: "small-btn", title: "Save this graph as a picture (PNG)", onclick: () => savePng(svg, o, fileName) }, "⬇ Picture"),
+      h("button", { type: "button", class: "small-btn", title: "Download the numbers for Excel", onclick: () => {
+        const q = v => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+        const lines = [["When", ...o.series.map(s => s.name + (o.unit ? " (" + o.unit + ")" : ""))].map(q).join(",")].concat(o.labels.map((l, i) => [o.longs[i], ...o.series.map(s => s.values[i] == null ? "" : String(s.values[i]))].map(q).join(",")));
+        const a = h("a", { href: URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv" })), download: fileName + ".csv" }); document.body.appendChild(a); a.click(); a.remove(); } }, "⬇ Excel")));
+    if (o.series.length > 1) wrap.appendChild(h("div", { class: "tc-legend" }, o.series.map(s => h("span", null, h("i", { style: { background: s.color } }), s.name))));
+    wrap.appendChild(h("details", { class: "tc-table" }, h("summary", null, "Show as table"),
+      table([o.unitWord || "When", ...o.series.map(s => ({ t: s.name, cls: "num" }))], o.labels.map((l, i) => h("tr", null, h("td", null, o.longs[i]), o.series.map(s => h("td", { class: "num" }, s.values[i] == null ? "—" : s.values[i] + (o.unit || ""))))), "tp-compact")));
+    return wrap;
+  }
+  // a graph → PNG picture (styles copied in, white background, title and legend drawn on)
+  function savePng(svg, o, fileName) {
+    const c = svg.cloneNode(true), src = svg.querySelectorAll("*"), dst = c.querySelectorAll("*");
+    src.forEach((el, i) => { const cs = getComputedStyle(el), d = dst[i]; ["fill", "stroke", "stroke-width", "stroke-dasharray", "font-size", "font-family", "opacity"].forEach(k => { const v = cs.getPropertyValue(k); if (v) d.style.setProperty(k, v); }); });
+    c.querySelectorAll(".tc-hair").forEach(x => x.remove());
+    const W = 640, H = 230, s = 2, top = 34, bottom = o.series.length > 1 ? 30 : 8;
+    c.setAttribute("width", W); c.setAttribute("height", H);
+    const img = new Image();
+    img.onload = () => {
+      const cv = document.createElement("canvas"); cv.width = W * s; cv.height = (H + top + bottom) * s; const x = cv.getContext("2d"); x.scale(s, s);
+      x.fillStyle = "#fff"; x.fillRect(0, 0, W, H + top + bottom);
+      x.fillStyle = "#191919"; x.font = "bold 15px system-ui, sans-serif"; x.fillText(o.title, 12, 22);
+      x.fillStyle = "#666"; x.font = "12px system-ui, sans-serif"; x.fillText(o.sub || "", 14 + x.measureText(o.title).width + 30, 22);
+      x.drawImage(img, 0, top, W, H);
+      if (o.series.length > 1) { let lx = 40; o.series.forEach(se => { x.fillStyle = se.color; x.fillRect(lx, H + top + 10, 10, 10); x.fillStyle = "#444"; x.fillText(se.name, lx + 15, H + top + 19); lx += 30 + x.measureText(se.name).width; }); }
+      cv.toBlob(b => { const a = h("a", { href: URL.createObjectURL(b), download: fileName + ".png" }); document.body.appendChild(a); a.click(); a.remove(); });
+    };
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(c));
+  }
+  // print just the graphs, with the usual letterhead
+  function printTrends(names, from, to, which, who) {
+    const page = h("article", { class: "tp-page" }, h("header", { class: "tp-letterhead" },
+      h("div", null, h("div", { class: "tp-org" }, teacher() || "Class Report"), grade() ? h("div", { class: "tp-org-sub" }, grade()) : null),
+      h("div", { class: "tp-doc" }, h("div", { class: "tp-doc-title" }, "Graphs — " + (who || (names.length === 1 ? names[0] : "Whole class"))), h("div", null, `${fmtDate(from)} – ${fmtDate(to)}`))),
+      trendsSection(names, from, to, which, names.length > 1 ? "Class Over Time" : "Over Time"));
+    printPages([page]);
+  }
+  const TREND_COLORS = { line: "#257de0", bad: "#ec4647", good: "#008a17", calls: "#6a4ce2" };
+  // which: any of "attendance", "grades", "behavior", "calls"
+  function trendsSection(names, from, to, which, title) {
+    which = which || ["attendance", "grades", "behavior", "calls"];
+    const D = trendData(names, from, to), labels = D.bk.map(b => b.label), longs = D.bk.map(b => b.long);
+    const per = D.bk.length && D.bk[0].long.startsWith("Week") ? "per week" : D.bk.length && /^[A-Z][a-z]+ \d{4}$/.test(D.bk[0].long) ? "per month" : "per day";
+    const charts = [];
+    if (which.includes("attendance")) charts.push(chart({ kind: "line", title: "Attendance", sub: "present or late, " + per, unit: "%", labels, longs, series: [{ name: "Attendance", color: TREND_COLORS.line, values: D.att }] }));
+    if (which.includes("grades")) charts.push(chart({ kind: "line", title: names.length > 1 ? "Class average grade" : "Average grade", sub: "grades entered, " + per, unit: "%", labels, longs, series: [{ name: "Average", color: TREND_COLORS.line, values: D.grade }] }));
+    if (which.includes("behavior")) charts.push(chart({ kind: "bar", title: "Behavior", sub: per, labels, longs, series: [{ name: "Infractions", color: TREND_COLORS.bad, values: D.inf }, { name: "Positives", color: TREND_COLORS.good, values: D.pos }] }));
+    if (which.includes("calls")) charts.push(chart({ kind: "bar", title: "Parent contacts", sub: per, labels, longs, series: [{ name: "Contacts", color: TREND_COLORS.calls, values: D.calls }] }));
+    return section(title || "Over Time", `${fmtDate(D.bk.length ? D.bk[0].from : from)} – ${fmtDate(to)}`, h("div", { class: "tc-grid-wrap" + (charts.length === 1 ? " one" : "") }, charts));
+  }
+
   /* ---------- one student's report ---------- */
-  const SECTIONS = [["info", "Student information"], ["grades", "Grades"], ["gradesDetail", "Every grade (detail)"], ["attendance", "Attendance"], ["calls", "Parent contact log"], ["goals", "Goals & progress"], ["support", "Student support"], ["behavior", "Behavior & notes"]];
+  const SECTIONS = [["info", "Student information"], ["trends", "Graphs over time"], ["grades", "Grades"], ["gradesDetail", "Every grade (detail)"], ["attendance", "Attendance"], ["calls", "Parent contact log"], ["goals", "Goals & progress"], ["support", "Student support"], ["behavior", "Behavior & notes"]];
   function report(name, o) {
     const page = h("article", { class: "tp-page" });
     const tch = teacher(), gr = grade();
@@ -228,6 +364,7 @@
         h("div", null, h("div", { class: "tp-label" }, "Period"), h("div", null, `${fmtDate(o.from, true)} – ${fmtDate(o.to, true)}`)),
         row.birthday ? h("div", null, h("div", { class: "tp-label" }, "Birthday"), h("div", null, pretty({ type: "date", key: "birthday" }, row.birthday))) : null));
     if (o.info) page.appendChild(infoSection(name));
+    if (o.trends) page.appendChild(trendsSection([name], o.from, o.to));
     if (o.grades || o.gradesDetail) page.appendChild(gradesSection(name, o.from, o.to, !!o.gradesDetail));
     if (o.attendance) page.appendChild(attendanceSection(name, o.from, o.to, o.notes));
     if (o.calls) page.appendChild(callsSection(name, o.from, o.to, o.notes));
@@ -257,7 +394,7 @@
     const who = h("select", { class: "pl-select", "aria-label": "Student" },
       opts.allowAll !== false ? h("option", { value: "__summary" }, `Whole class — one summary page (all grades & attendance)`) : null,
       opts.allowAll !== false ? h("option", { value: "__all" }, `All students (${names.length}) — one page each`) : null,
-      names.map(n => h("option", { value: n, selected: n === opts.student ? true : null }, n)));
+      names.map(n => h("option", { value: n, selected: n === opts.student ? true : null }, listName(n))));
     if (opts.student) who.value = opts.student;
     const from = h("input", { type: "date", class: "pl-dt", value: opts.from || schoolYearStart() }), to = h("input", { type: "date", class: "pl-dt", value: opts.to || today() });
     const preset = (f, t) => { from.value = f; to.value = t; };
@@ -290,7 +427,7 @@
           const list = who.value === "__all" ? names : summaryOnly ? [] : [who.value];
           if (!list.length && !summaryOnly) { msg.textContent = "Add your class list first."; return; }
           const pages = [];
-          if (summaryOnly || (who.value === "__all" && summary.checked)) { const p = h("article", { class: "tp-page" }, h("header", { class: "tp-letterhead" }, h("div", null, h("div", { class: "tp-org" }, teacher() || "Class Report"), grade() ? h("div", { class: "tp-org-sub" }, grade()) : null), h("div", { class: "tp-doc" }, h("div", { class: "tp-doc-title" }, "Class Summary"), h("div", null, `${fmtDate(o.from)} – ${fmtDate(o.to)}`))), classSummary(names, o.from, o.to)); pages.push(p); }
+          if (summaryOnly || (who.value === "__all" && summary.checked)) { const p = h("article", { class: "tp-page" }, h("header", { class: "tp-letterhead" }, h("div", null, h("div", { class: "tp-org" }, teacher() || "Class Report"), grade() ? h("div", { class: "tp-org-sub" }, grade()) : null), h("div", { class: "tp-doc" }, h("div", { class: "tp-doc-title" }, "Class Summary"), h("div", null, `${fmtDate(o.from)} – ${fmtDate(o.to)}`))), classSummary(names, o.from, o.to), o.trends ? trendsSection(names, o.from, o.to, null, "Class Over Time") : null); pages.push(p); }
           list.forEach(n => pages.push(report(n, o)));
           overlay.remove(); printPages(pages);
         } }, "Print"))));
@@ -312,12 +449,12 @@
   function addPrintButtons() {
     Object.entries(TOOL_PRINT).forEach(([id, o]) => {
       const head = document.querySelector(`#${id} .cr-head`); if (!head || head.querySelector(".tp-print-btn")) return;
-      const btn = h("button", { type: "button", class: "ud-btn ghost tp-print-btn", onclick: () => dialog(o) }, "🖨 Print transcript");
+      const btn = h("button", { type: "button", class: "ud-btn ghost tp-print-btn", onclick: () => dialog(o) }, "Print transcript");
       const bar = head.querySelector(".ud-bar");
       if (bar) bar.insertBefore(btn, bar.firstChild); else head.appendChild(h("div", { class: "ud-bar" }, btn));
     });
   }
   document.addEventListener("DOMContentLoaded", () => { addPrintButtons(); new MutationObserver(addPrintButtons).observe(document.body, { childList: true, subtree: true }); });
 
-  window.TeacherPrint = { behaviorData, behaviorSection, classSummary, attendanceData, attendanceSection, dialog, report, printPages, infoSection, gradesSection, callsSection, supportSection, goalsSection, goalsData, gradeData, callsData, supportData, infoData, students, absentToday, schoolYearStart, today, fmtDate, pretty, tone };
+  window.TeacherPrint = { trendsSection, trendData, printTrends, behaviorData, behaviorSection, classSummary, attendanceData, attendanceSection, dialog, report, printPages, infoSection, gradesSection, callsSection, supportSection, goalsSection, goalsData, gradeData, callsData, supportData, infoData, students, absentToday, schoolYearStart, today, fmtDate, pretty, tone };
 })();

@@ -37,16 +37,17 @@
       }
     } catch {}
   }
-  function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch { alert("Couldn't save — this browser's storage may be full."); } }
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); if (typeof sortClassList === "function") sortClassList(); } catch { alert("Couldn't save — this browser's storage may be full."); } }
   function classList() { try { const s = JSON.parse(localStorage.getItem(STUDENTS) || "null"); return s && Array.isArray(s.names) ? s.names : []; } catch { return []; } }
   function addToClass(names) {
     try {
       const s = JSON.parse(localStorage.getItem(STUDENTS) || "null") || { names: [], absent: [] };
       names.forEach(n => { if (!s.names.some(x => x.toLowerCase() === n.toLowerCase())) s.names.push(n); });
+      s.names = sortStudents(s.names);
       localStorage.setItem(STUDENTS, JSON.stringify(s));
     } catch {}
   }
-  const allNames = () => { const c = classList(); return c.concat(Object.keys(S.rows).filter(n => !c.includes(n) && Object.values(S.rows[n]).some(Boolean)).sort()); };
+  const allNames = () => { const c = classList(); return sortStudents(c.concat(Object.keys(S.rows).filter(n => !c.includes(n) && Object.values(S.rows[n]).some(Boolean)))); };
   const field = k => S.fields.find(f => f.key === k);
 
   /* ---------- values ---------- */
@@ -109,6 +110,8 @@
     const exact = S.fields.find(f => f.label.toLowerCase() === x);
     if (exact) return exact.key;
     const email = /e-?mail/.test(x), phone = /phone|cell|tel\b|mobile|number|#/.test(x) && !email;
+    if (/middle/.test(x)) return "_middle";
+    if (/prefer|nick ?name|goes by|called/.test(x)) return "_preferred";
     if (/birth|dob|b-?day/.test(x)) return "birthday";
     let who = /mother|\bmom|mommy|\bima\b/.test(x) ? "mother" : /father|\bdad|\babba\b|tatty|totty/.test(x) ? "father" : "";
     if (who && email) return who + "Email";
@@ -134,6 +137,7 @@
       if (used.has(i) || !hd || /^\d+$/.test(hd)) return;
       let k = fieldForHeading(hd);
       if (k === "") return;
+      if (k && k[0] === "_") { map.push([i, k]); return; }
       if (k && !field(k)) { const d = DEFAULT_FIELDS().find(f => f.key === k); if (d) S.fields.push(d); else k = null; }
       if (!k) {
         k = "f_" + hd.toLowerCase().replace(/[^a-z0-9א-ת]+/g, "_").slice(0, 30) + "_" + i;
@@ -152,13 +156,15 @@
       const m = match(n), name = m || n;
       if (!m) fresh.push(name);
       const row = S.rows[name] || (S.rows[name] = {});
-      map.forEach(([i, k]) => { const v = cleanValue(field(k), r[i]); if (v) row[k] = v; });
+      if (det.first >= 0 && r[det.first]) row.first = r[det.first];
+      if (det.last >= 0 && r[det.last]) row.last = r[det.last];
+      map.forEach(([i, k]) => { if (k[0] === "_") { if (r[i]) row[k.slice(1)] = r[i]; return; } const v = cleanValue(field(k), r[i]); if (v) row[k] = v; });
       people++;
     });
     if (!people) throw new Error("No student names found under the headings.");
     if (addNew && fresh.length) addToClass(fresh);
     save();
-    return { people, fields: map.map(([, k]) => field(k).label), created, fresh: fresh.length, added: addNew };
+    return { people, fields: map.map(([, k]) => k[0] === "_" ? (k === "_middle" ? "Middle name" : "Preferred name") : field(k).label), created, fresh: fresh.length, added: addNew };
   }
 
   /* ---------- tiny DOM helper ---------- */
@@ -219,8 +225,9 @@
         S.fields.filter(f => !f.hidden && f.key !== "birthday" && r[f.key]).forEach(f => dl.append(h("dt", null, f.label), h("dd", null, valueNode(f, r[f.key]))));
         const filled = S.fields.filter(f => r[f.key]).length;
         grid.appendChild(h("article", { class: "si-card" },
-          h("header", null, h("div", null, h("h3", null, n),
-            r.birthday ? h("small", null, "🎂 " + prettyDate(r.birthday) + (a != null ? ` · age ${a}` : "")) : h("small", { class: "si-missing" }, "No birthday yet")),
+          h("header", null, h("div", null, h("h3", null, listName(n), r.preferred ? h("span", { class: "si-pref" }, ` “${r.preferred}”`) : null),
+            r.middle ? h("small", { class: "si-mid" }, "Middle name: " + r.middle) : null,
+            r.birthday ? h("small", null, "Birthday " + prettyDate(r.birthday) + (a != null ? ` · age ${a}` : "")) : h("small", { class: "si-missing" }, "No birthday yet")),
             h("button", { type: "button", class: "small-btn", onclick: () => edit(n) }, "Edit")),
           filled ? dl : h("p", { class: "th-none" }, "No info yet — click Edit to add.")));
       });
@@ -237,15 +244,20 @@
     fill();
   }
 
-  function edit(name) {
+  function edit(name, after) {
+    load();
     const isNew = !name;
     const r = Object.assign({}, S.rows[name] || {});
     const overlay = h("div", { class: "pl-overlay", onclick: e => { if (e.target === overlay) overlay.remove(); } });
-    const nameIn = h("input", { type: "text", value: name, placeholder: "First Last" });
+    const np = name ? studentNameParts(name) : { first: "", middle: "", last: "", preferred: "" };
+    const nameIns = {};
+    const nameBox = h("div", { class: "si-names si-full" }, [["first", "First name"], ["middle", "Middle name"], ["last", "Last name"], ["preferred", "Preferred name (goes by)"]].map(([k, l]) => {
+      nameIns[k] = h("input", { type: "text", value: np[k] || "", autocomplete: "off" }); return h("label", null, l, nameIns[k]); }));
+    const nameIn = nameIns.first;
     const inputs = {};
     const msg = h("p", { class: "status err" });
     const body = h("div", { class: "si-form" },
-      h("label", { class: "si-full" }, "Student name", nameIn),
+      nameBox,
       S.fields.map(f => {
         const inp = f.type === "long" ? h("textarea", { rows: "2" }) : h("input", { type: f.type === "email" ? "email" : f.type === "tel" ? "tel" : "text", placeholder: f.type === "date" ? "e.g. 3/14/2015" : "" });
         inp.value = f.type === "date" ? prettyDate(r[f.key] || "") : (r[f.key] || "");
@@ -253,9 +265,12 @@
         return h("label", { class: f.type === "long" ? "si-full" : "" }, f.label, inp);
       }));
     const doSave = () => {
-      const n = nameIn.value.replace(/\s+/g, " ").trim();
-      if (!n) { msg.textContent = "Type the student's name."; return; }
+      const part = k => nameIns[k].value.replace(/\s+/g, " ").trim();
+      const n = [part("first"), part("last")].filter(Boolean).join(" ");
+      if (!n) { msg.textContent = "Type the student's first and last name."; nameIns.first.focus(); return; }
+      if (n !== name && classList().some(x => x.toLowerCase() === n.toLowerCase() && x !== name)) { msg.textContent = `There's already a student named ${n}. Add a middle name or change the name.`; return; }
       const row = {};
+      ["first", "middle", "last", "preferred"].forEach(k => { if (part(k)) row[k] = part(k); });
       for (const f of S.fields) {
         const v = inputs[f.key].value.trim();
         if (!v) continue;
@@ -264,8 +279,11 @@
       }
       if (!isNew && n !== name) delete S.rows[name];
       S.rows[n] = row;
-      if (isNew || n !== name) addToClass([n]);
-      save(); overlay.remove(); drawAll();
+      save();
+      if (!isNew && n !== name) { renameStudentEverywhere(name, n); load(); if (!classList().includes(n)) addToClass([n]); }
+      else if (isNew) addToClass([n]);
+      else sortClassList();
+      overlay.remove(); if (panels.all) drawAll(); if (after) after(n);
     };
     overlay.appendChild(h("div", { class: "pl-form si-edit" },
       h("div", { class: "pl-form-head" }, h("div", null, h("small", null, "Student Info"), h("h2", null, isNew ? "Add a student" : name)),
@@ -273,7 +291,13 @@
       body, msg,
       h("div", { class: "pl-actions" },
         h("button", { type: "button", class: "button", onclick: doSave }, "Save"),
-        !isNew ? h("button", { type: "button", class: "small-btn danger", onclick: () => { if (confirm(`Clear all info for ${name}? (They stay in your class list.)`)) { delete S.rows[name]; save(); overlay.remove(); drawAll(); } } }, "Clear this student's info") : null)));
+        !isNew ? h("button", { type: "button", class: "small-btn danger", onclick: () => {
+          if (!confirm(`Delete ${name} completely?\n\nThis removes ${name} from your class list and from every tool on this device: attendance, grades, behavior & notes, phone log, student support, seating, bubble sheets and student info.`)) return;
+          if (!confirm(`Are you sure? Everything saved for ${name} will be gone.`)) return;
+          deleteStudentEverywhere(name); load(); overlay.remove(); if (panels.all) drawAll(); if (after) after(null);
+          alert(`${name} was deleted.`);
+        } }, "Delete student") : null,
+        !isNew ? h("button", { type: "button", class: "small-btn danger", onclick: () => { if (confirm(`Clear all info for ${name}? (They stay in your class list.)`)) { delete S.rows[name]; save(); overlay.remove(); if (panels.all) drawAll(); } } }, "Clear this student's info") : null)));
     document.body.appendChild(overlay);
     (isNew ? nameIn : (inputs[S.fields[0].key] || nameIn)).focus();
   }
@@ -281,8 +305,8 @@
   function exportCsv() {
     const names = allNames();
     const q = v => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
-    const lines = [["Student"].concat(S.fields.map(f => f.label)).map(q).join(",")];
-    names.forEach(n => { const r = S.rows[n] || {}; lines.push([n].concat(S.fields.map(f => f.type === "date" ? (r[f.key] || "").replace(/^-/, "") : (r[f.key] || ""))).map(q).join(",")); });
+    const lines = [["Student", "First name", "Middle name", "Last name", "Preferred name"].concat(S.fields.map(f => f.label)).map(q).join(",")];
+    names.forEach(n => { const r = S.rows[n] || {}, np = studentNameParts(n); lines.push([n, np.first, np.middle, np.last, np.preferred].concat(S.fields.map(f => f.type === "date" ? (r[f.key] || "").replace(/^-/, "") : (r[f.key] || ""))).map(q).join(",")); });
     download("Student Info.csv", lines.join("\r\n"));
   }
 
@@ -389,5 +413,5 @@
     show(allNames().length ? "all" : "load");
   }
 
-  window.StudentInfo = { open, _t: { parseBirthday, importRows, fieldForHeading, cleanPhone, load, get: () => S } };
+  window.StudentInfo = { open, edit, _t: { parseBirthday, importRows, fieldForHeading, cleanPhone, load, get: () => S } };
 })();

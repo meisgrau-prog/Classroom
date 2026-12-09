@@ -1,0 +1,673 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dreidel Game</title>
+<style>
+:root {
+  --navy: #14213d; --navy-2: #1f2f52; --gold: #c9a96a; --gold-l: #e3c88f; --gold-d: #a88748;
+  --cream: #f7f2e8; --cream-2: #fbf8f1; --line: #e4dccb; --muted: #6b6559; --ink: #1d1b16;
+  --red: #b42318; --green: #15803d;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--cream); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+button, input, select { font: inherit; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 18px 16px 40px; }
+header.top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+header.top h1 { margin: 0; font: 700 1.7rem/1.1 Georgia, "Times New Roman", serif; color: var(--navy); }
+header.top .sub { color: var(--muted); font-size: .95rem; flex-basis: 100%; margin: -4px 0 0; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.btn { border: 1px solid var(--line); background: #fff; color: var(--navy); border-radius: 10px; padding: 9px 14px; cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.btn:hover { border-color: var(--gold); }
+.btn.main { background: var(--navy); color: #fff; border-color: var(--navy); }
+.btn.gold { background: linear-gradient(180deg, var(--gold-l), var(--gold)); border-color: var(--gold-d); color: var(--navy); }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn svg { width: 18px; height: 18px; }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 16px; }
+.card h2 { margin: 0 0 10px; font: 700 1.2rem Georgia, serif; color: var(--navy); }
+.help { color: var(--muted); font-size: .92rem; margin: 4px 0 10px; }
+
+/* ---------- the stage (this is what goes full screen) ---------- */
+.stage { position: relative; background: radial-gradient(ellipse at 50% 20%, #24375f 0%, var(--navy) 60%, #0d172d 100%); color: #fff; border-radius: 20px; padding: 18px 18px 22px; margin-bottom: 16px; overflow: hidden; }
+.stage-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.turn { font-weight: 600; color: var(--gold-l); font-size: 1.05rem; }
+.turn strong { color: #fff; }
+.stage-top .fs-in { margin-left: auto; }
+.stage .btn { background: rgba(255,255,255,.08); color: #fff; border-color: rgba(255,255,255,.22); }
+.stage .btn:hover { border-color: var(--gold-l); }
+.stage .btn.gold { background: linear-gradient(180deg, var(--gold-l), var(--gold)); color: var(--navy); border-color: var(--gold-d); }
+.play { display: grid; grid-template-columns: 1fr minmax(220px, 300px) 1fr; align-items: center; gap: 16px; margin: 6px 0 14px; }
+.pot { text-align: center; }
+.pot .lbl { text-transform: uppercase; letter-spacing: .14em; font-size: .8rem; color: var(--gold-l); }
+.pot .num { font: 700 clamp(2.6rem, 6vw, 4.2rem)/1 Georgia, serif; color: #fff; }
+.pot .unit { color: #d8d2c4; }
+.pot-row { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.pot .num { background: none; border: 0; cursor: pointer; padding: 0 4px; border-radius: 10px; }
+.pot .num:hover { background: rgba(255,255,255,.08); }
+.pot-b { width: 28px; height: 28px; padding: 0; display: inline-grid; place-items: center; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); background: rgba(255,255,255,.1); color: #fff; font: 600 1rem/1 system-ui, sans-serif; cursor: pointer; opacity: .85; }
+.pot-b:hover { border-color: var(--gold-l); background: rgba(255,255,255,.18); }
+.stage:fullscreen .pot-b, .stage.fake-fs .pot-b { width: 32px; height: 32px; font-size: 1.1rem; }
+.coins { display: flex; justify-content: center; flex-wrap: wrap; gap: 3px; max-width: 220px; margin: 8px auto 0; min-height: 16px; }
+.coin { width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #f6e2ac, var(--gold) 60%, var(--gold-d)); box-shadow: 0 1px 0 rgba(0,0,0,.35); }
+.coins .more { font-size: .8rem; color: var(--gold-l); align-self: center; margin-left: 4px; }
+
+.dreidel-box { display: flex; flex-direction: column; align-items: center; }
+/* ---------- the 3D wooden dreidel ---------- */
+.dreidel { --u: 1.2px; width: min(240px, 56vw); aspect-ratio: 200 / 290; position: relative; cursor: pointer; border: 0; background: none; padding: 0;
+  perspective: calc(var(--u) * 900); perspective-origin: 50% 20%; }
+.dreidel:focus-visible { outline: 3px solid var(--gold-l); outline-offset: 6px; border-radius: 12px; }
+.dreidel .d-shadow { position: absolute; left: calc(var(--u) * 40); top: calc(var(--u) * 252); width: calc(var(--u) * 120); height: calc(var(--u) * 26); border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0,0,0,.55), rgba(0,0,0,.25) 55%, transparent); filter: blur(calc(var(--u) * 2)); pointer-events: none; }
+.dreidel .cam { position: absolute; left: calc(var(--u) * 50); top: calc(var(--u) * 20); width: calc(var(--u) * 100); height: calc(var(--u) * 242);
+  transform-style: preserve-3d; transform-origin: 50% 100%; transform: rotateX(-16deg); }
+.dreidel .rig { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 50% 100%; }
+.dreidel .rig > * { position: absolute; backface-visibility: hidden; }
+.dreidel .wood { background-color: #b7773d;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.35 0.018' numOctaves='3' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0.36 0 0 0 0 0.19 0 0 0 0 0.07 0 0 0 0.75 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E"),
+    linear-gradient(90deg, #c8884a, #d79a5a 45%, #b97a40); background-size: 100% 100%, 100% 100%; }
+.dreidel .face { left: 0; top: calc(var(--u) * 70); width: calc(var(--u) * 100); height: calc(var(--u) * 100); display: grid; place-items: center; overflow: hidden;
+  box-shadow: inset 0 0 calc(var(--u) * 7) rgba(60, 28, 8, .55), inset 0 0 0 calc(var(--u) * 1.2) rgba(90, 45, 15, .6); border-radius: calc(var(--u) * 4); }
+.dreidel .face span { font: 700 calc(var(--u) * 66)/1 "Times New Roman", "David", "Frank Ruehl", serif; color: #4a2410; margin-top: calc(var(--u) * -6);
+  text-shadow: 0 calc(var(--u) * 1.4) 0 rgba(255, 214, 160, .45), 0 calc(var(--u) * -1) calc(var(--u) * 1.5) rgba(0,0,0,.65); }
+.dreidel.fast .face span { filter: blur(calc(var(--u) * 1.6)); }
+.dreidel .face span { transition: opacity .5s ease; }
+.dreidel .rig.fallen .face:not(.win) span { opacity: 0; }   /* on its side: only the winning letter shows */
+.dreidel .cap { left: 0; top: calc(var(--u) * 70); width: calc(var(--u) * 100); height: calc(var(--u) * 100); border-radius: calc(var(--u) * 6);
+  transform: translateY(calc(var(--u) * -50)) rotateX(90deg); box-shadow: inset 0 0 calc(var(--u) * 10) rgba(60,28,8,.5); }
+.dreidel .tri { left: 0; top: calc(var(--u) * 170); width: calc(var(--u) * 100); height: calc(var(--u) * 87.7); transform-origin: 50% 0; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.dreidel .tri::after { content: ""; position: absolute; left: 30%; right: 30%; bottom: 0; height: 22%; background: linear-gradient(180deg, #e9cd84, #a7802f); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.dreidel .hp { left: calc(var(--u) * 47); top: calc(var(--u) * 2); width: calc(var(--u) * 6); height: calc(var(--u) * 72); }
+.dreidel .hcap { left: calc(var(--u) * 39); top: calc(var(--u) * -8); width: calc(var(--u) * 22); height: calc(var(--u) * 22); border-radius: 50%; transform: translateY(calc(var(--u) * 10)) rotateX(90deg); }
+.dreidel .sh { position: absolute; inset: 0; background: #1a0d04; pointer-events: none; opacity: .2; }
+.dreidel .gl { position: absolute; inset: 0; pointer-events: none; opacity: 0; background: linear-gradient(105deg, transparent 30%, rgba(255,240,215,.55) 50%, transparent 70%); }
+.spin-btn { margin-top: 30px; font-size: 1.25rem; padding: 12px 34px; border-radius: 999px; }
+.result { text-align: center; min-height: 5.2em; }
+.result .big { font: 700 clamp(3rem, 7vw, 5rem)/1 "Times New Roman", serif; color: var(--gold-l); }
+.result .name { font-weight: 700; font-size: 1.15rem; margin-top: 4px; }
+.result .what { color: #e9e3d6; margin-top: 4px; font-size: 1.05rem; }
+.result .win { color: #ffe39a; font-weight: 700; font-size: 1.3rem; margin-top: 6px; }
+.real { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; font-size: .9rem; color: #cfc8b8; margin-top: 10px; }
+.real-l { display: inline-flex; gap: 6px; }
+.real button { width: 40px; height: 40px; border-radius: 10px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #fff; font: 700 1.3rem "Times New Roman", serif; cursor: pointer; }
+.real button:hover { border-color: var(--gold-l); }
+
+.teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.team { position: relative; background: #fff; color: var(--ink); border-radius: 14px; padding: 12px 12px 10px; border-top: 6px solid var(--c); box-shadow: 0 4px 12px rgba(0,0,0,.18); transition: transform .2s, box-shadow .2s; }
+.team.now { transform: translateY(-3px); box-shadow: 0 0 0 3px var(--gold-l), 0 10px 22px rgba(0,0,0,.35); }
+.team.out { opacity: .55; }
+.team .tname { width: 100%; border: 1px dashed transparent; border-radius: 6px; padding: 2px 4px; font-weight: 700; font-size: 1.05rem; color: var(--c); background: transparent; }
+.team .tname:hover, .team .tname:focus { border-color: var(--line); outline: none; background: var(--cream-2); }
+.team .amt { font: 700 2.4rem/1.1 Georgia, serif; color: var(--navy); margin: 4px 4px 0; }
+.team .amt small { font: 500 .9rem system-ui, sans-serif; color: var(--muted); }
+.team .row { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.team .row button { width: 26px; height: 26px; padding: 0; border-radius: 7px; font-size: .9rem; line-height: 1; border: 1px solid var(--line); background: var(--cream-2); color: var(--navy); font-weight: 700; cursor: pointer; }
+.team .row .go { width: auto; padding: 0 10px; margin-left: auto; font-size: .85rem; }
+.team .badge { position: absolute; top: -12px; right: 10px; background: var(--gold); color: var(--navy); font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.team .x { position: absolute; top: 6px; right: 6px; border: 0; background: none; color: #a39c8d; font-size: 1.2rem; cursor: pointer; line-height: 1; padding: 2px 6px; }
+.team .x:hover { color: var(--red); }
+.team .flash { position: absolute; right: 12px; top: 40px; font-weight: 800; font-size: 1.3rem; animation: rise 1.6s ease-out forwards; pointer-events: none; }
+.team .flash.up { color: var(--green); } .team .flash.down { color: var(--red); }
+@keyframes rise { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-30px); } }
+.add-team { border: 2px dashed rgba(255,255,255,.35); background: rgba(255,255,255,.04); color: #fff; border-radius: 14px; min-height: 120px; font-weight: 700; cursor: pointer; font-size: 1rem; }
+.add-team:hover { border-color: var(--gold-l); }
+canvas.confetti { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+/* full screen (real, or the fallback for phones/tablets that can't):
+   the game in the middle, the teams in a column down the side, everything fits on one screen */
+.stage.fake-fs { position: fixed; inset: 0; z-index: 1000; }
+body.fs-lock { overflow: hidden; }
+.stage:fullscreen, .stage.fake-fs { border-radius: 0; margin: 0; width: 100vw; height: 100vh; height: 100dvh; padding: 2vh 2vw; overflow: hidden;
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(220px, 24vw, 360px); grid-template-rows: auto minmax(0, 1fr); gap: 1.5vh 2vw; }
+.stage:fullscreen .stage-top, .stage.fake-fs .stage-top { grid-column: 1 / -1; }
+.stage:fullscreen .turn, .stage.fake-fs .turn { font-size: clamp(1.1rem, 3.2vh, 2rem); }
+.stage:fullscreen .play, .stage.fake-fs .play { grid-column: 1; grid-row: 2; margin: 0; min-height: 0; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.stage:fullscreen .dreidel, .stage.fake-fs .dreidel { width: min(40vh, 26vw); }
+.stage:fullscreen .pot .num, .stage.fake-fs .pot .num { font-size: clamp(3rem, 10vh, 7rem); }
+.stage:fullscreen .result .big, .stage.fake-fs .result .big { font-size: clamp(3rem, 12vh, 8rem); }
+.stage:fullscreen .result .name, .stage.fake-fs .result .name { font-size: clamp(1.1rem, 3.4vh, 2.1rem); }
+.stage:fullscreen .result .what, .stage.fake-fs .result .what { font-size: clamp(1rem, 2.6vh, 1.6rem); }
+.stage:fullscreen .spin-btn, .stage.fake-fs .spin-btn { font-size: clamp(1.2rem, 3.2vh, 2rem); padding: 1.2vh 4vw; margin-top: 3.5vh; }
+.stage:fullscreen .real, .stage.fake-fs .real { margin-top: 1.2vh; }
+/* the teams column: cards share the height, however many teams there are */
+.stage:fullscreen .teams, .stage.fake-fs .teams { grid-column: 2; grid-row: 2; min-height: 0; display: flex; flex-direction: column; gap: 1.2vh; overflow: auto; padding: 14px 4px 4px; }
+.stage:fullscreen .team, .stage.fake-fs .team { flex: 1 1 0; min-height: 64px; max-height: 22vh; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; align-items: center; column-gap: 8px; padding: 1vh 12px; border-top: 0; border-left: 8px solid var(--c); }
+.stage:fullscreen .team .tname, .stage.fake-fs .team .tname { grid-column: 1; font-size: clamp(1rem, 2.6vh, 1.5rem); padding-right: 22px; }
+.stage:fullscreen .team .amt, .stage.fake-fs .team .amt { grid-column: 1; grid-row: 2; margin: 0 4px; font-size: clamp(1.6rem, 6vh, 3.6rem); line-height: 1; }
+.stage:fullscreen .team .row, .stage.fake-fs .team .row { grid-column: 2; grid-row: 1 / 3; flex-direction: column; margin: 0; gap: 4px; }
+.stage:fullscreen .team .row .go, .stage.fake-fs .team .row .go { margin: 0; font-size: .7rem; padding: 0 6px; height: 24px; }
+.stage:fullscreen .team.now, .stage.fake-fs .team.now { transform: translateX(-4px); }
+.stage:fullscreen .team .badge, .stage.fake-fs .team .badge { top: -10px; right: auto; left: 12px; }
+.stage:fullscreen .add-team, .stage.fake-fs .add-team { display: none; }
+@media (max-aspect-ratio: 1/1) {      /* a tall screen (phone held upright): teams go underneath instead */
+  .stage:fullscreen, .stage.fake-fs { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .stage:fullscreen .play, .stage.fake-fs .play { grid-template-columns: 1fr 1fr; }
+  .stage:fullscreen .dreidel-box, .stage.fake-fs .dreidel-box { grid-column: 1 / -1; order: -1; }
+  .stage:fullscreen .dreidel, .stage.fake-fs .dreidel { width: min(26vh, 44vw); }
+  .stage:fullscreen .teams, .stage.fake-fs .teams { grid-column: 1; grid-row: 3; flex-direction: row; max-height: 24vh; overflow-x: auto; }
+  .stage:fullscreen .team, .stage.fake-fs .team { flex: 0 0 min(46vw, 220px); max-height: none; }
+}
+
+/* settings */
+.settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.set-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.set-row > span:first-child { min-width: 150px; font-weight: 600; color: var(--navy); }
+.set-row input[type=number] { width: 84px; padding: 7px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.set-row input[type=text], select { padding: 7px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; max-width: 100%; }
+.rule { display: grid; grid-template-columns: 54px 1fr; gap: 10px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line); }
+.rule:first-of-type { border-top: 0; }
+.rule .L { font: 700 2.2rem/1 "Times New Roman", serif; color: var(--navy); text-align: center; background: var(--cream); border-radius: 10px; padding: 6px 0; }
+.rule .rn { font-weight: 700; color: var(--navy); }
+.rule label { display: flex; align-items: center; gap: 6px; margin: 4px 0; cursor: pointer; }
+.rule input[type=number] { width: 70px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 8px; }
+.check { display: flex; align-items: center; gap: 8px; margin: 8px 0; cursor: pointer; }
+.note { background: var(--cream); border-radius: 10px; padding: 8px 10px; font-size: .9rem; color: var(--muted); }
+.log { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow: auto; }
+.log li { display: flex; gap: 10px; align-items: baseline; padding: 6px 2px; border-bottom: 1px solid #f0eadc; }
+.log li .L { font: 700 1.4rem "Times New Roman", serif; color: var(--navy); width: 28px; text-align: center; }
+.log li .t { font-weight: 700; }
+.log li .p { margin-left: auto; color: var(--muted); font-size: .85rem; white-space: nowrap; }
+.log-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.log-head h2 { margin: 0; }
+.log-head .btn { margin-left: auto; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+@media (max-width: 760px) {
+  .play { grid-template-columns: 1fr 1fr; }
+  .dreidel-box { grid-column: 1 / -1; order: -1; }
+  .dreidel { width: min(200px, 50vw); }
+  .teams { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .team .amt { font-size: 2rem; }
+  .set-row > span:first-child { min-width: 0; flex-basis: 100%; }
+  .actions { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .team .flash { animation: none; } }
+@media print { body { background: #fff; } .stage { background: #fff; color: #000; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Dreidel Game</h1>
+    <div class="actions">
+      <button class="btn" id="undo" type="button" title="Take back the last spin or change">↶ Undo</button>
+      <button class="btn" id="newgame" type="button">↺ New game</button>
+      <button class="btn main" id="fs" type="button"></button>
+    </div>
+    <p class="sub">Teams take turns spinning. Press <b>Spin</b> (or the space bar), or spin a real dreidel and tap the letter it landed on.</p>
+  </header>
+
+  <section class="stage" id="stage" aria-label="Game">
+    <canvas class="confetti" id="confetti"></canvas>
+    <div class="stage-top">
+      <div class="turn" id="turn"></div>
+      <button class="btn fs-in" id="fs2" type="button"></button>
+    </div>
+    <div class="play">
+      <div class="pot" aria-live="polite">
+        <div class="lbl">The pot</div>
+        <div class="pot-row"><button type="button" class="pot-b" id="potMinus" aria-label="Take one out of the pot" title="Take one out of the pot">−</button><button type="button" class="num" id="potNum" title="Click to type how much is in the pot">0</button><button type="button" class="pot-b" id="potPlus" aria-label="Add one to the pot" title="Add one to the pot">+</button></div>
+        <div class="unit" id="potUnit"></div>
+        <div class="coins" id="coins" aria-hidden="true"></div>
+      </div>
+      <div class="dreidel-box">
+        <button class="dreidel" id="dreidel" type="button" aria-label="Spin the dreidel"><div class="d-shadow" id="dShadow"></div><div class="cam"><div class="rig" id="rig"></div></div></button>
+        <button class="btn gold spin-btn" id="spin" type="button">Spin!</button>
+        <div class="real"><span>Real dreidel? Tap the letter:</span>
+          <span class="real-l" dir="rtl"><button type="button" data-l="נ" title="Nun">נ</button><button type="button" data-l="ג" title="Gimel">ג</button><button type="button" data-l="ה" title="Hey">ה</button><button type="button" data-l="ש" title="Shin">ש</button></span>
+        </div>
+      </div>
+      <div class="result" id="result" aria-live="polite"></div>
+    </div>
+    <div class="teams" id="teams"></div>
+  </section>
+
+  <div class="settings">
+    <section class="card">
+      <h2>Teams &amp; points</h2>
+      <div class="set-row"><span>Playing for</span>
+        <select id="unit">
+          <option value="coins">Coins</option><option value="gelt">Gelt</option><option value="points">Points</option>
+          <option value="candies">Candies</option><option value="chips">Chips</option><option value="dollars">Dollars ($)</option><option value="custom">Something else…</option>
+        </select>
+        <input type="text" id="unitCustom" placeholder="e.g. tokens" maxlength="24" hidden>
+      </div>
+      <div class="set-row"><span>Each team starts with</span><input type="number" id="start" min="0" max="100000"></div>
+      <div class="set-row"><span>The pot starts with</span><input type="number" id="potStart" min="0" max="100000"></div>
+      <div class="set-row"><span>When the pot is empty</span>
+        <select id="refill">
+          <option value="teams">each team puts in</option>
+          <option value="bank">add to the pot (from the teacher)</option>
+          <option value="none">leave it empty</option>
+          <option value="others">ג and ה take from the other teams (set amount only)</option>
+        </select>
+        <input type="number" id="refillN" min="1" max="100000" aria-label="How many">
+      </div>
+      <p class="note" id="othersNote" hidden></p>
+      <label class="check"><input type="checkbox" id="ante"> Every team also puts in <input type="number" id="anteN" min="1" max="1000" style="width:64px;padding:4px 6px;border:1px solid var(--line);border-radius:8px"> before each round</label>
+      <label class="check"><input type="checkbox" id="skipOut"> A team with nothing left is out (skip its turn)</label>
+      <label class="check"><input type="checkbox" id="sound"> Sound</label>
+      <p class="note">Starting amounts are used when you press <b>↺ New game</b>. Team names: click a name on its card to change it. Use + / − on a card to fix a score by hand.</p>
+      <div class="set-row"><button class="btn" id="addTeam2" type="button">+ Add a team</button><button class="btn" id="applyNow" type="button">Start a new game with these amounts</button></div>
+    </section>
+
+    <section class="card">
+      <h2>What each letter does</h2>
+      <div class="rule"><div class="L">נ</div><div><div class="rn">Nun — nothing happens</div></div></div>
+      <div class="rule"><div class="L">ג</div><div><div class="rn">Gimel — the team gets…</div>
+        <label><input type="radio" name="gimel" value="all"> the whole pot</label>
+        <label><input type="radio" name="gimel" value="half"> half the pot</label>
+        <label><input type="radio" name="gimel" value="set"> a set amount: <input type="number" id="gimelN" min="1" max="100000"> (or what's left in the pot)</label>
+      </div></div>
+      <div class="rule"><div class="L">ה</div><div><div class="rn">Hey — the team gets half of what ג gets</div><div class="help" id="heyNote"></div></div></div>
+      <div class="rule"><div class="L">ש</div><div><div class="rn">Shin — the team puts into the pot…</div>
+        <label><input type="radio" name="shin" value="all"> everything it has</label>
+        <label><input type="radio" name="shin" value="half"> half of what it has</label>
+        <label><input type="radio" name="shin" value="set"> a set amount: <input type="number" id="shinN" min="1" max="100000"> (or all it has, if less)</label>
+      </div></div>
+      <div class="set-row"><span>Halves of odd numbers</span>
+        <select id="round"><option value="up">round up (half of 5 = 3)</option><option value="down">round down (half of 5 = 2)</option></select>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="log-head"><h2>What happened</h2><button class="btn" id="clearLog" type="button">Clear list</button></div>
+      <ul class="log" id="log"></ul>
+    </section>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const KEY = "dreidel_game_v1";
+  const COLORS = ["#2563eb", "#c2410c", "#15803d", "#7c3aed", "#be123c", "#0e7490", "#a16207", "#4d7c0f", "#9d174d", "#334155"];
+  const LETTERS = { "נ": "Nun", "ג": "Gimel", "ה": "Hey", "ש": "Shin" };
+  const $ = id => document.getElementById(id);
+  const uid = () => Math.random().toString(36).slice(2, 9);
+
+  const DEFAULT = () => ({
+    unit: "coins", unitCustom: "", start: 10, potStart: 10, refill: "teams", refillN: 1, ante: false, anteN: 1,
+    gimel: "all", gimelN: 5, shin: "set", shinN: 1, round: "up", skipOut: true, sound: true,
+    teams: [{ id: uid(), name: "Team 1", amt: 10, color: COLORS[0] }, { id: uid(), name: "Team 2", amt: 10, color: COLORS[1] }],
+    pot: 10, turn: 0, spins: 0, log: []
+  });
+  let S;
+  try { S = Object.assign(DEFAULT(), JSON.parse(localStorage.getItem(KEY) || "null") || {}); } catch { S = DEFAULT(); }
+  if (!Array.isArray(S.teams) || !S.teams.length) S.teams = DEFAULT().teams;
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+
+  /* ---------- helpers ---------- */
+  const int = (v, min, max, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
+  const half = x => S.round === "down" ? Math.floor(x / 2) : Math.ceil(x / 2);
+  const unitName = n => {
+    if (S.unit === "custom") return S.unitCustom.trim() || "points";
+    if (S.unit === "dollars") return n === 1 ? "dollar" : "dollars";
+    const u = S.unit; return n === 1 ? u.replace(/ies$/, "y").replace(/s$/, "") : u;
+  };
+  const fmtAmt = n => S.unit === "dollars" ? "$" + n : n + " " + unitName(n);
+  function rand(n) { const b = new Uint32Array(1), lim = Math.floor(0x100000000 / n) * n; let x; do { crypto.getRandomValues(b); x = b[0]; } while (x >= lim); return x % n; }
+  const active = () => S.teams.filter(t => !S.skipOut || t.amt > 0);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  /* ---------- undo ---------- */
+  const undoStack = [];
+  function snap() { undoStack.push(JSON.stringify({ teams: S.teams, pot: S.pot, turn: S.turn, log: S.log, spins: S.spins })); if (undoStack.length > 40) undoStack.shift(); $("undo").disabled = false; }
+  $("undo").onclick = () => { const s = undoStack.pop(); if (!s) return; Object.assign(S, JSON.parse(s)); save(); render(); $("result").innerHTML = '<div class="what">Took back the last change.</div>'; $("undo").disabled = !undoStack.length; };
+  $("undo").disabled = true;
+
+  /* ---------- the game ---------- */
+  function addLog(text, letter) { S.log.unshift({ letter: letter || "", text, pot: S.pot, at: Date.now() }); S.log = S.log.slice(0, 200); }
+  // put into the pot from every team (as much as each has)
+  function everyonePuts(n, why) {
+    let total = 0; S.teams.forEach(t => { const p = Math.min(n, t.amt); t.amt -= p; total += p; });
+    S.pot += total; if (total) addLog(`${why}: every team put in ${fmtAmt(n)} (${fmtAmt(total)} in all)`);
+    return total;
+  }
+  function refillIfEmpty() {
+    if (S.pot > 0 || S.refill === "none" || S.refill === "others") return "";
+    if (S.refill === "bank") { S.pot += S.refillN; addLog(`The pot was empty — added ${fmtAmt(S.refillN)}`); return `The pot was empty, so ${fmtAmt(S.refillN)} went in.`; }
+    const got = everyonePuts(S.refillN, "The pot was empty");
+    return got ? `The pot was empty, so every team put in ${fmtAmt(S.refillN)}.` : "";
+  }
+  function gimelAmount() { return S.gimel === "all" ? S.pot : S.gimel === "half" ? half(S.pot) : Math.min(S.gimelN, S.pot); }
+  function apply(letter) {
+    const list = active(); if (!list.length) return null;
+    let t = S.teams[S.turn % S.teams.length];
+    if (S.skipOut && t.amt <= 0) { advance(); t = S.teams[S.turn % S.teams.length]; }
+    let change = 0, what = "";
+    const fromOthers = S.pot <= 0 && S.refill === "others" && S.gimel === "set" && (letter === "ג" || letter === "ה");
+    if (fromOthers) {
+      // the pot is empty: the win is split evenly among the other teams, rounded down (7 from 3 teams → 2 each = 6)
+      const want = letter === "ג" ? S.gimelN : half(S.gimelN);
+      const others = S.teams.filter(o => o !== t && (!S.skipOut || o.amt > 0));
+      const each = others.length ? Math.floor(want / others.length) : 0;
+      let got = 0, short = [];
+      others.forEach(o => { const pay = Math.min(each, o.amt); o.amt -= pay; got += pay; if (pay < each) short.push(o.name); });
+      t.amt += got; change = got;
+      what = !others.length ? "— there are no other teams to take from." : each === 0 ? `would get ${fmtAmt(want)}, but that can't be split evenly among ${others.length} teams.`
+        : `gets ${fmtAmt(got)} — ${fmtAmt(each)} from each other team` + (each * others.length < want ? ` (${want} doesn't split evenly, so ${each * others.length})` : "") + (short.length ? `; ${short.join(", ")} didn't have enough` : "") + (letter === "ג" ? "!" : ".");
+    }
+    else if (letter === "ג") { change = gimelAmount(); t.amt += change; S.pot -= change; what = change ? `gets ${fmtAmt(change)}!` : "would get the pot — but it's empty."; }
+    else if (letter === "ה") { change = Math.min(half(gimelAmount()), S.pot); t.amt += change; S.pot -= change; what = change ? `gets ${fmtAmt(change)}.` : "gets half — but there's nothing to take."; }
+    else if (letter === "נ") { what = "— nothing happens."; }
+    else { const pay = S.shin === "all" ? t.amt : S.shin === "half" ? half(t.amt) : Math.min(S.shinN, t.amt); change = -pay; t.amt -= pay; S.pot += pay; what = pay ? `puts ${fmtAmt(pay)} into the pot.` : "has nothing to put in."; }
+    S.spins++;
+    addLog(`${t.name} ${what}`, letter);
+    const extra = refillIfEmpty();
+    return { team: t, letter, change, what, extra };
+  }
+  function advance() {
+    const n = S.teams.length; if (!n) return;
+    for (let i = 1; i <= n; i++) { const k = (S.turn + i) % n; if (!S.skipOut || S.teams[k].amt > 0) { S.turn = k; return; } }
+  }
+  // with "out" turned on, the last team that still has anything wins
+  function winner() { if (!S.skipOut || S.teams.length < 2) return null; const left = S.teams.filter(t => t.amt > 0); return left.length === 1 ? left[0] : null; }
+
+  /* ---------- the 3D dreidel: build it, light it, spin it like a real one ---------- */
+  const ORDER = ["נ", "ג", "ה", "ש"];                       // the four sides, in order around the dreidel
+  const dr = $("dreidel"), rig = $("rig"), shadow = $("dShadow");
+  const D = { psi: 90 * 1 - 14, theta: 0, phi: 0, dx: 0, dz: 0 };  // turn, tilt, which way it tilts, where the tip is
+  const lit = [];                                               // [element's shade layer, its gloss layer, its angle around]
+  (function build() {
+    const add = (cls, style, angle, html) => { const e = document.createElement("div"); e.className = cls + " wood"; if (style) e.style.transform = style; if (html) e.innerHTML = html;
+      const sh = document.createElement("i"), gl = document.createElement("i"); sh.className = "sh"; gl.className = "gl"; e.append(sh, gl); rig.appendChild(e); if (angle != null) lit.push([sh, gl, angle, cls]); return e; };
+    // sides go around right to left, like Hebrew: נ is to the right of ג, ה to its left, then ש
+    ORDER.forEach((L, i) => add("face", `rotateY(${-i * 90}deg) translateZ(calc(var(--u) * 50))`, -i * 90, `<span>${L}</span>`).dataset.i = i);
+    add("cap", null, null);
+    for (let i = 0; i < 4; i++) add("tri", `rotateY(${i * 90}deg) translateZ(calc(var(--u) * 50)) rotateX(-34.78deg)`, i * 90);
+    for (let k = 0; k < 12; k++) add("hp", `rotateY(${k * 30}deg) translateZ(calc(var(--u) * 9.66))`, k * 30);
+    add("hcap", null, null);
+  })();
+  const fit = () => dr.style.setProperty("--u", (dr.clientWidth / 200) + "px");
+  window.addEventListener("resize", fit); new ResizeObserver(fit).observe(dr); fit();
+  const LIGHT = -35;                                            // light comes from the front-left
+  function draw(fast) {
+    const r = d => d * Math.PI / 180;
+    const lv = Math.min(1, Math.max(0, (D.theta - 15) / 75)), lift = lv * lv * (3 - 2 * lv);   // tipping over, it rises onto its flat side (0 while spinning upright)
+    rig.style.transform = `translate3d(calc(var(--u) * ${D.dx.toFixed(2)}), calc(var(--u) * ${(-100 * lift).toFixed(2)}), calc(var(--u) * ${D.dz.toFixed(2)})) rotateY(${D.phi}deg) rotateX(${D.theta}deg) rotateY(${-D.phi}deg) rotateY(${D.psi}deg)`;
+    lit.forEach(([sh, gl, a, cls]) => {
+      const c = Math.cos(r(D.psi + a - LIGHT)), base = cls === "tri" ? .32 : cls === "hp" ? .12 : .08;
+      sh.style.opacity = Math.min(.82, base + (1 - Math.max(0, c)) * .62).toFixed(3);
+      gl.style.opacity = cls === "hp" ? 0 : Math.max(0, Math.pow(Math.max(0, c), 10) * .9).toFixed(3);
+    });
+    shadow.style.transform = `translate(calc(var(--u) * ${(D.dx - Math.sin(r(D.phi)) * Math.sin(r(D.theta)) * 100).toFixed(2)}), calc(var(--u) * ${(-27 * lift).toFixed(2)})) scale(${(1 + D.theta / 70).toFixed(3)}, ${(1 - D.theta / 160).toFixed(3)})`;
+    dr.classList.toggle("fast", !!fast);
+  }
+  const frontAngle = letter => 90 * ORDER.indexOf(letter) - 14;   // that side faces you (turned a little so it looks 3D)
+  draw();
+
+  let spinning = false, standTimer = 0, standRaf = 0;
+  function stopStanding() { clearTimeout(standTimer); cancelAnimationFrame(standRaf); standTimer = standRaf = 0; }
+  function standUpSoon() {                                                     // after a couple of seconds it stands back up, the winning letter still facing you
+    stopStanding();
+    standTimer = setTimeout(() => {
+      if (spinning) return;
+      const th0 = D.theta, dx0 = D.dx, UPT = 1000, t0 = performance.now();
+      rig.classList.remove("fallen");
+      (function frame(now) {
+        const u = Math.min(1, (now - t0) / UPT), e = u * u * (3 - 2 * u);
+        D.theta = th0 * (1 - e) - 6 * Math.sin(Math.PI * u) * (1 - u); D.dx = dx0 * (1 - e); D.dz = 0;   // swings up, a tiny overshoot, settles
+        draw(false);
+        if (u < 1) standRaf = requestAnimationFrame(frame); else { D.theta = 0; D.dx = 0; draw(false); standRaf = 0; }
+      })(t0);
+    }, 2200);
+  }
+  function animate(letter, quick, done) {
+    stopStanding();
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (quick || reduce) return animateQuick(letter, reduce, done);
+    // one smooth motion: it spins fast, slows down, wobbles more and more, and — still turning a little — tips over to the right and lands on its side
+    const T = 3300 + rand(1300), FALL = 1150, BOUNCE = 650, TOT = T + FALL;
+    const idx = ORDER.indexOf(letter), psi0 = D.psi, end = 90 * idx;              // lying down, the winning side faces you straight on
+    const turns = 9 + rand(4), Psi = 360 * turns + (((end - psi0) % 360) + 360) % 360;
+    const k = 2.4, LIE = 90, SIDE = -90;                                          // -90: falls to the right
+    const up0 = D.theta, upPhi = D.phi, upDx = D.dx, UP = up0 > 5 ? 700 : 0;      // lying from last time: it's stood up first
+    rig.classList.remove("fallen"); rig.querySelectorAll(".face").forEach(f => f.classList.remove("win"));
+    const t0 = performance.now(); let prev = t0, lastQ = 0, phi = D.phi, rate = 0, thetaEnd = 0, phiEnd = 0, dxEnd = 0, dzEnd = 0, thud = false, faded = false;
+    const ss = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
+    let fallPlan = null;
+    (function frame(now) {
+      const dt = Math.min(50, now - prev) / 1000; prev = now;
+      const t = now - t0, s = Math.min(1, t / TOT);
+      // turning: one curve from fast to stopped, ending exactly on the winning side
+      D.psi = psi0 + Psi * (1 - Math.pow(1 - s, k));
+      const w = Psi * k * Math.pow(1 - s, k - 1) / (TOT / 1000);
+      const q = Math.floor((D.psi - psi0) / 90); if (q !== lastQ) { lastQ = q; if (S.sound && w < 2600) Sound.tick(Math.min(1, w / 1800)); }
+      if (t < T) {
+        const u = t / T;
+        D.theta = 2.5 + 17 * Math.pow(u, 2.6);                                     // wobbles more as it slows
+        rate = 160 + 620 * u * u; phi += dt * rate; D.phi = phi;                   // and the wobble circles faster
+        const R = 3 + 11 * u; D.dx = R * Math.cos(phi * Math.PI / 180) * .7; D.dz = R * Math.sin(phi * Math.PI / 180) * .7;
+        if (t < UP) { const e = ss(1 - t / UP); D.theta += (up0 - D.theta) * e; D.phi = upPhi + (D.phi - upPhi) * (1 - e); D.dx += (upDx - D.dx) * e; }
+        thetaEnd = D.theta; phiEnd = D.phi; dxEnd = D.dx; dzEnd = D.dz;
+        draw(w > 1100); requestAnimationFrame(frame); return;
+      }
+      if (!fallPlan) {                                                             // plan the fall from wherever it is now
+        const Fs = FALL / 1000, natural = phiEnd + rate * Fs / 2;                  // the lean keeps circling, slowing to a stop
+        const target = natural + ((((SIDE - natural) % 360) + 540) % 360 - 180);  // nearest "to the right"
+        fallPlan = { natural, fix: target - natural, s0: 17 * 2.6 * FALL / T, lean0: Math.sin(thetaEnd * Math.PI / 180) };
+      }
+      const P = fallPlan;
+      if (t < TOT) {
+        const v = (t - T) / FALL;
+        D.phi = phiEnd + rate * (FALL / 1000) * (v - v * v / 2) + P.fix * ss(v);
+        D.theta = thetaEnd + P.s0 * v + (LIE - thetaEnd - P.s0) * v * v;           // gravity: keeps leaning, then faster and faster
+        const e = ss(v), sinT = Math.sin(D.theta * Math.PI / 180);
+        D.dx = dxEnd * (1 - e) - 118 * (sinT - P.lean0 * (1 - e)); D.dz = dzEnd * (1 - e);   // stays in the middle of its spot
+        if (v > .45 && !faded) { faded = true; rig.querySelector(`.face[data-i="${idx}"]`).classList.add("win"); rig.classList.add("fallen"); }
+        draw(false); requestAnimationFrame(frame); return;
+      }
+      if (t < TOT + BOUNCE) {                                                      // lands, bounces a little, rests
+        if (!thud) { thud = true; if (S.sound) { Sound.tick(.9); setTimeout(() => S.sound && Sound.tick(.4), 160); } }
+        const b = (t - TOT) / BOUNCE;
+        D.psi = end; D.phi = fallPlan.natural + fallPlan.fix; D.theta = LIE - 7 * Math.exp(-4 * b) * Math.abs(Math.sin(b * Math.PI * 2.2));
+        D.dx = -118 * Math.sin(D.theta * Math.PI / 180); D.dz = 0;
+        draw(false); requestAnimationFrame(frame); return;
+      }
+      D.psi = end; D.phi = (((SIDE % 360) + 360) % 360); D.theta = LIE; D.dx = -118 * Math.sin(LIE * Math.PI / 180); D.dz = 0; draw(false); done(); standUpSoon();
+    })(t0);
+  }
+  // "Real dreidel" letter buttons: a quick turn to the letter, standing up
+  function animateQuick(letter, reduce, done) {
+    stopStanding(); rig.classList.remove("fallen");
+    const T = 650, SETTLE = 350, psi0 = D.psi, end = frontAngle(letter), Psi = 360 + (((end - psi0) % 360) + 360) % 360;
+    const th0 = D.theta, dx0 = D.dx, t0 = performance.now();
+    (function frame(now) {
+      const t = now - t0;
+      if (t < T + SETTLE) { const u = Math.min(1, t / T); D.psi = psi0 + Psi * (1 - Math.pow(1 - u, 2.3)); const g = Math.max(0, 1 - t / 300);
+        D.theta = th0 * g * g + 4 * Math.sin(Math.PI * u) * (1 - g); D.dx = dx0 * g * g; D.dz = 0; draw(false); requestAnimationFrame(frame); }
+      else { D.psi = end; D.theta = 0; D.dx = 0; D.dz = 0; draw(false); done(); }
+    })(t0);
+  }
+  function spin(forced) {
+    if (spinning) return;
+    if (!active().length) { $("result").innerHTML = '<div class="what">No team has anything left. Press ↺ New game.</div>'; return; }
+    const letter = forced || ORDER[rand(4)];
+    snap();
+    // a new round starts when it comes back to the first team that's still in
+    if (S.ante && S.spins > 0 && S.turn === S.teams.findIndex(t => !S.skipOut || t.amt > 0)) everyonePuts(S.anteN, "New round");
+    spinning = true; $("spin").disabled = true;
+    $("result").innerHTML = forced ? "" : '<div class="what">Spinning…</div>';
+    animate(letter, !!forced, () => { spinning = false; $("spin").disabled = false; finish(letter); });
+  }
+  function finish(letter) {
+    const r = apply(letter); if (!r) return;
+    const w = winner();
+    $("result").innerHTML = `<div class="big">${letter}</div><div class="name" style="color:${r.team.color === "#334155" ? "#cbd5e1" : lighten(r.team.color)}">${esc(LETTERS[letter])}! ${esc(r.team.name)}</div><div class="what">${esc(r.what)}</div>` +
+      (r.extra ? `<div class="what" style="color:var(--gold-l)">${esc(r.extra)}</div>` : "") + (w ? `<div class="win">🏆 ${esc(w.name)} wins!</div>` : "");
+    if (r.change) flash(r.team.id, r.change);
+    if (letter === "ג" && r.change && !w) { Confetti.burst($("confetti"), dr); if (S.sound) Sound.chime(); }
+    else if (S.sound) Sound.land(letter);
+    if (w) Confetti.burst($("confetti"));
+    advance(); save(); render();
+  }
+  function lighten(hex) { const n = parseInt(hex.slice(1), 16), m = c => Math.round(c + (255 - c) * .45); return `rgb(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)})`; }
+  function flash(id, change) {
+    requestAnimationFrame(() => { const card = document.querySelector(`.team[data-id="${id}"]`); if (!card) return;
+      const f = document.createElement("span"); f.className = "flash " + (change > 0 ? "up" : "down"); f.textContent = (change > 0 ? "+" : "−") + Math.abs(change); card.appendChild(f); setTimeout(() => f.remove(), 1700); });
+  }
+  $("spin").onclick = () => spin(); dr.onclick = () => spin();
+  document.querySelectorAll(".real button").forEach(b => b.onclick = () => spin(b.dataset.l));
+  document.addEventListener("keydown", e => {
+    if (e.target.closest("input, select, textarea, button")) return;
+    if (e.key === " " || e.key === "Enter") { e.preventDefault(); spin(); }
+  });
+
+  /* ---------- drawing ---------- */
+  function render() {
+    $("potNum").textContent = S.unit === "dollars" ? "$" + S.pot : S.pot;
+    $("potUnit").textContent = S.unit === "dollars" ? "" : unitName(S.pot);
+    const coins = $("coins"); coins.innerHTML = "";
+    for (let i = 0; i < Math.min(S.pot, 40); i++) coins.appendChild(Object.assign(document.createElement("span"), { className: "coin" }));
+    if (S.pot > 40) coins.appendChild(Object.assign(document.createElement("span"), { className: "more", textContent: "+" + (S.pot - 40) }));
+    if (S.turn >= S.teams.length) S.turn = 0;
+    const cur = S.teams[S.turn];
+    $("turn").innerHTML = cur ? `Turn: <strong style="color:${lighten(cur.color)}">${esc(cur.name)}</strong>` : "";
+    const box = $("teams"); box.innerHTML = "";
+    S.teams.forEach((t, i) => {
+      const card = document.createElement("div");
+      card.className = "team" + (i === S.turn ? " now" : "") + (S.skipOut && t.amt <= 0 ? " out" : "");
+      card.dataset.id = t.id; card.style.setProperty("--c", t.color);
+      card.innerHTML = `${i === S.turn ? '<span class="badge">Spinning now</span>' : ""}
+        ${S.teams.length > 1 ? `<button class="x" type="button" title="Remove ${esc(t.name)}" aria-label="Remove ${esc(t.name)}">×</button>` : ""}
+        <input class="tname" value="${esc(t.name)}" maxlength="40" aria-label="Team name" title="Click to change the name">
+        <div class="amt">${S.unit === "dollars" ? "$" + t.amt : t.amt} <small>${S.unit === "dollars" ? "" : esc(unitName(t.amt))}${S.skipOut && t.amt <= 0 ? " · out" : ""}</small></div>
+        <div class="row"><button type="button" class="m" aria-label="One less for ${esc(t.name)}">−</button><button type="button" class="p" aria-label="One more for ${esc(t.name)}">+</button>
+        ${i !== S.turn ? `<button type="button" class="go" title="Make it this team's turn">Their turn</button>` : ""}</div>`;
+      const nm = card.querySelector(".tname");
+      nm.addEventListener("change", () => { t.name = nm.value.replace(/\s+/g, " ").trim() || `Team ${i + 1}`; save(); render(); });
+      nm.addEventListener("keydown", e => { if (e.key === "Enter") nm.blur(); });
+      card.querySelector(".m").onclick = () => { if (t.amt > 0) { snap(); t.amt--; save(); render(); } };
+      card.querySelector(".p").onclick = () => { snap(); t.amt++; save(); render(); };
+      const go = card.querySelector(".go"); if (go) go.onclick = () => { S.turn = i; save(); render(); };
+      const x = card.querySelector(".x"); if (x) x.onclick = () => removeTeam(i);
+      box.appendChild(card);
+    });
+    const add = document.createElement("button"); add.type = "button"; add.className = "add-team"; add.textContent = "+ Add a team"; add.onclick = addTeam; box.appendChild(add);
+    // log
+    const log = $("log"); log.innerHTML = S.log.length ? "" : '<li class="help">Nothing yet — spin the dreidel!</li>';
+    S.log.slice(0, 60).forEach(l => { const li = document.createElement("li"); li.innerHTML = `<span class="L">${esc(l.letter)}</span><span>${esc(l.text)}</span><span class="p">pot ${esc(l.pot)}</span>`; log.appendChild(li); });
+    $("heyNote").textContent = S.gimel === "all" ? "Right now: half the pot." : S.gimel === "half" ? "Right now: a quarter of the pot." : `Right now: half of ${S.gimelN} = ${half(S.gimelN)} (or what's left in the pot).`;
+  }
+  function addTeam() {
+    snap(); const n = S.teams.length + 1, used = new Set(S.teams.map(t => t.color));
+    S.teams.push({ id: uid(), name: "Team " + n, amt: S.start, color: COLORS.find(c => !used.has(c)) || COLORS[n % COLORS.length] });
+    save(); render(); const inputs = document.querySelectorAll(".team .tname"); const last = inputs[inputs.length - 1]; if (last && !isFull()) { last.focus(); last.select(); }
+  }
+  function removeTeam(i) {
+    const t = S.teams[i]; if (!confirm(`Remove ${t.name}? (Its ${fmtAmt(t.amt)} leave the game.)`)) return;
+    snap(); S.teams.splice(i, 1); if (S.turn > i || S.turn >= S.teams.length) S.turn = Math.max(0, S.turn - (S.turn > i ? 1 : 0)) % S.teams.length; save(); render();
+  }
+  function newGame(ask) {
+    if (ask && !confirm(`Start a new game? Every team goes back to ${fmtAmt(S.start)} and the pot to ${fmtAmt(S.potStart)}. Team names stay.`)) return;
+    snap(); S.teams.forEach(t => t.amt = S.start); S.pot = S.potStart; S.turn = 0; S.spins = 0; S.log = []; addLog(`New game: each team has ${fmtAmt(S.start)}, the pot has ${fmtAmt(S.potStart)}`);
+    $("result").innerHTML = '<div class="what">New game — first team, spin!</div>'; save(); render();
+  }
+  $("newgame").onclick = () => newGame(true);
+  // add to or take from the pot by hand
+  const potBy = d => { if (S.pot + d < 0) return; snap(); S.pot += d; addLog(d > 0 ? `Added ${fmtAmt(d)} to the pot` : `Took ${fmtAmt(-d)} out of the pot`); save(); render(); };
+  $("potPlus").onclick = () => potBy(1); $("potMinus").onclick = () => potBy(-1);
+  $("potNum").onclick = () => { const v = prompt("How much is in the pot?", S.pot); if (v == null) return; const n = int(v, 0, 1000000, NaN); if (!Number.isFinite(n)) return; if (n !== S.pot) potBy(n - S.pot); };
+  $("applyNow").onclick = () => newGame(true);
+  $("addTeam2").onclick = addTeam;
+  $("clearLog").onclick = () => { if (S.log.length && confirm("Clear the list of what happened?")) { S.log = []; save(); render(); } };
+
+  /* ---------- settings ---------- */
+  let syncSettings = () => {};
+  function bindSettings() {
+    const num = (id, key, min, max) => { const el = $(id); el.value = S[key]; el.addEventListener("change", () => { S[key] = int(el.value, min, max, S[key]); el.value = S[key]; save(); render(); }); };
+    num("start", "start", 0, 100000); num("potStart", "potStart", 0, 100000); num("refillN", "refillN", 1, 100000); num("anteN", "anteN", 1, 1000);
+    num("gimelN", "gimelN", 1, 100000); num("shinN", "shinN", 1, 100000);
+    const sel = (id, key) => { const el = $(id); el.value = S[key]; el.addEventListener("change", () => { S[key] = el.value; save(); render(); sync(); }); };
+    sel("unit", "unit"); sel("refill", "refill"); sel("round", "round");
+    const chk = (id, key) => { const el = $(id); el.checked = !!S[key]; el.addEventListener("change", () => { S[key] = el.checked; save(); render(); }); };
+    chk("ante", "ante"); chk("skipOut", "skipOut"); chk("sound", "sound");
+    const uc = $("unitCustom"); uc.value = S.unitCustom; uc.addEventListener("input", () => { S.unitCustom = uc.value; save(); render(); });
+    ["gimel", "shin"].forEach(k => document.querySelectorAll(`input[name=${k}]`).forEach(r => { r.checked = r.value === S[k]; r.addEventListener("change", () => { if (r.checked) { S[k] = r.value; save(); render(); syncSettings(); } }); }));
+    $("gimelN").addEventListener("change", () => syncSettings());
+    // typing in a "set amount" box picks that choice
+    $("gimelN").addEventListener("focus", () => { document.querySelector('input[name=gimel][value=set]').click(); });
+    $("shinN").addEventListener("focus", () => { document.querySelector('input[name=shin][value=set]').click(); });
+    function sync() {
+      uc.hidden = S.unit !== "custom"; $("refillN").hidden = S.refill === "none" || S.refill === "others";
+      const opt = $("refill").querySelector('option[value="others"]'); opt.disabled = S.gimel !== "set";
+      const n = $("othersNote");
+      if (S.refill === "others" && S.gimel !== "set") { n.hidden = false; n.textContent = "⚠ Taking from the other teams only works when ג gets a set amount — choose “a set amount” for ג below. Until then the pot just stays empty."; }
+      else if (S.refill === "others") { n.hidden = false; n.textContent = `When the pot is empty, ג takes ${S.gimelN} and ה takes ${half(S.gimelN)} from the other teams, split evenly and rounded down (e.g. ${S.gimelN} from 3 teams = ${Math.floor(S.gimelN / 3)} each).`; }
+      else n.hidden = true;
+    }
+    syncSettings = sync;
+    sync();
+  }
+
+  /* ---------- full screen (with a fallback for iPhone/iPad) ---------- */
+  const stage = $("stage");
+  const FS_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+  const EXIT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+  const isFull = () => document.fullscreenElement === stage || document.webkitFullscreenElement === stage || stage.classList.contains("fake-fs");
+  const inFrame = (() => { try { return window.parent !== window; } catch { return true; } })();
+  const tellParent = on => { try { window.parent.postMessage({ dreidelFs: on }, "*"); } catch {} };
+  window.addEventListener("message", e => { if (e.source === window.parent && e.data && e.data.dreidelFs === false && stage.classList.contains("fake-fs")) { stage.classList.remove("fake-fs"); document.body.classList.remove("fs-lock"); syncFs(); } });
+  function enterFull() {
+    if (inFrame) { stage.classList.add("fake-fs"); document.body.classList.add("fs-lock"); syncFs(); tellParent(true); return; }   // inside Classroom Tools: it makes this whole game full screen
+    const req = stage.requestFullscreen || stage.webkitRequestFullscreen;
+    const fake = () => { stage.classList.add("fake-fs"); document.body.classList.add("fs-lock"); syncFs(); };
+    if (req) { try { const p = req.call(stage); if (p && p.catch) p.catch(fake); } catch { fake(); } } else fake();
+  }
+  function exitFull() {
+    if (stage.classList.contains("fake-fs")) { stage.classList.remove("fake-fs"); document.body.classList.remove("fs-lock"); syncFs(); if (inFrame) tellParent(false); return; }
+    (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  }
+  function syncFs() {
+    const on = isFull();
+    [$("fs"), $("fs2")].forEach(b => { b.innerHTML = (on ? EXIT_ICON : FS_ICON) + (on ? "Exit full screen" : "Full screen"); b.setAttribute("aria-pressed", on); });
+    setTimeout(render, 50);
+  }
+  [$("fs"), $("fs2")].forEach(b => b.onclick = () => isFull() ? exitFull() : enterFull());
+  document.addEventListener("fullscreenchange", syncFs); document.addEventListener("webkitfullscreenchange", syncFs);
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && stage.classList.contains("fake-fs")) exitFull(); });
+
+  /* ---------- confetti & sounds (made in the browser, works offline) ---------- */
+  const Confetti = {
+    // from: an element it shoots out of (the dreidel), or nothing for confetti raining from the top
+    burst(canvas, from) {
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      const box = canvas.parentElement.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+      canvas.width = box.width * dpr; canvas.height = box.height * dpr;
+      const ctx = canvas.getContext("2d"); ctx.scale(dpr, dpr);
+      const colors = ["#c9a96a", "#e3c88f", "#f3e6c4", "#b8955a", "#ffffff", "#7fb3ff"];
+      const fb = from && from.getBoundingClientRect(), ox = fb ? fb.left + fb.width / 2 - box.left : 0, oy = fb ? fb.top + fb.height * .45 - box.top : 0;
+      const parts = Array.from({ length: fb ? 150 : 220 }, () => fb
+        ? { x: ox + (Math.random() - .5) * fb.width * .4, y: oy + (Math.random() - .5) * fb.height * .3, vx: (Math.random() - .5) * 13, vy: -Math.random() * 12 - 4,
+            w: 5 + Math.random() * 6, h: 8 + Math.random() * 8, r: Math.random() * 6, vr: (Math.random() - .5) * .3, c: colors[(Math.random() * colors.length) | 0] }
+        : { x: Math.random() * box.width, y: -20 - Math.random() * box.height * .5, vx: (Math.random() - .5) * 3, vy: Math.random() * 3 + 1, w: 5 + Math.random() * 6, h: 8 + Math.random() * 8, r: Math.random() * 6, vr: (Math.random() - .5) * .3, c: colors[(Math.random() * colors.length) | 0] });
+      const start = performance.now(), life = fb ? 3000 : 4200;
+      (function frame(now) {
+        const t = now - start; ctx.clearRect(0, 0, box.width, box.height);
+        parts.forEach(p => { p.vy += fb ? .28 : .06; if (!fb) p.vy = Math.min(p.vy, 4.5); p.vx *= .99; p.x += p.vx; p.y += p.vy; p.r += p.vr; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.globalAlpha = Math.max(0, Math.min(1, (life - t) / 900)); ctx.fillStyle = p.c; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, Math.cos(p.r * 3) * p.h); ctx.restore(); });
+        if (t < life) requestAnimationFrame(frame); else ctx.clearRect(0, 0, box.width, box.height);
+      })(start);
+    }
+  };
+  const Sound = {
+    ctx: null,
+    get() { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; if (!this.ctx) this.ctx = new AC(); if (this.ctx.state === "suspended") this.ctx.resume(); return this.ctx; },
+    tone(freq, dur, type, vol, when) {
+      const ac = this.get(); if (!ac) return; const t = ac.currentTime + (when || 0);
+      const o = ac.createOscillator(), g = ac.createGain(); o.type = type || "sine"; o.frequency.value = freq;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol || .15, t + .005); g.gain.exponentialRampToValueAtTime(.0008, t + dur);
+      o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur + .02);
+    },
+    tick(v) { this.tone(900 + Math.random() * 500, .025, "triangle", .05 * (v == null ? 1 : v) + .01); },
+    land(l) { if (l === "ש") { this.tone(330, .25, "triangle", .18); this.tone(247, .4, "triangle", .18, .18); } else if (l === "נ") this.tone(440, .25, "sine", .14); else { this.tone(660, .18, "sine", .15); this.tone(880, .3, "sine", .15, .12); } },
+    chime() { [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, .5, "sine", .14, i * .1)); }
+  };
+
+  bindSettings(); syncFs(); render();
+  if (!S.log.length) addLog(`Game ready: each team has ${fmtAmt(S.teams[0].amt)}, the pot has ${fmtAmt(S.pot)}`), save(), render();
+})();
+</script>
+</body>
+</html>

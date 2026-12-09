@@ -3348,3 +3348,83 @@ body.tm-fs-on { overflow: hidden; }
 .tn-bar:has(.tn-back[hidden]) .tn-trail { border-left: 0; margin-left: 0; padding-left: 0; }
 .stu-mini:not(.all):not(.searching) .mini-extra { display: none; }
 .stu-mini.searching { max-height: 420px; overflow-y: auto; }
+/* Student Info: name parts */
+.si-names { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: #fbf8f2; }
+.si-names label { margin: 0; }
+.si-pref { font-weight: 500; color: var(--muted); font-size: .9em; }
+.si-mid { display: block; color: var(--muted); }
+.cr-attnote { margin-top: -4px; color: #2f6b47; }
+.spf-names { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin: 2px 0 6px; font-size: .92rem; }
+.spf-names small { color: var(--muted); font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; }
+/* Classroom Tools: Notes & Incidents, Dreidel */
+.cr-nt-stu { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; max-height: 320px; overflow-y: auto; }
+.cr-nt-chip { border: 1px solid var(--border); background: #fff; border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 600; color: var(--navy); cursor: pointer; }
+.cr-nt-chip[aria-pressed="true"] { background: var(--navy); color: #fff; border-color: var(--navy); }
+.cr-nt-types { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.cr-nt-types button { border: 2px solid var(--c); background: #fff; color: var(--c); border-radius: 10px; padding: 8px 16px; font: inherit; font-weight: 700; cursor: pointer; }
+.cr-nt-types button[aria-pressed="true"] { background: var(--c); color: #fff; }
+.cr-nt-cats { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.cr-nt-cat { border: 1px solid var(--border); background: #fff; border-radius: 8px; padding: 6px 11px; font: inherit; font-size: .9rem; cursor: pointer; }
+.cr-nt-cat[aria-pressed="true"] { background: var(--c); border-color: var(--c); color: #fff; }
+.cr-nt-note { width: 100%; box-sizing: border-box; border: 1px solid var(--border); border-radius: 10px; padding: 10px; font: inherit; }
+.cr-nt-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.cr-nt-list li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-left: 4px solid var(--c); background: #fbf8f2; border-radius: 8px; margin-bottom: 6px; }
+.cr-nt-list li span { flex: 1; min-width: 0; color: var(--muted); }
+.cr-dreidel-card { padding: 0; overflow: hidden; }
+.cr-dreidel { display: block; width: 100%; height: min(88vh, 1000px); border: 0; }
+.cr-dreidel:fullscreen { width: 100vw; height: 100vh; }
+.cr-dreidel.cr-dreidel-full { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; z-index: 10000; background: #0e1a33; }
+body.cr-fs-lock { overflow: hidden; }
+/* ---------- graphs over time (Student Dashboard, reports) ---------- */
+.tc-grid-wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.tc-grid-wrap.one { grid-template-columns: 1fr; }
+.tc-chart { margin: 0; min-width: 0; }
+.tc-title { font-weight: 700; color: #191919; margin-bottom: 4px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.tc-title small { font-weight: 400; color: #666; font-size: .82rem; }
+.tc-plot { position: relative; }
+.tc-svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
+.tc-grid { stroke: #ececec; stroke-width: 1; }
+.tc-base { stroke: #bdbdbd; stroke-width: 1; }
+.tc-ax { font: 11px system-ui, sans-serif; fill: #666; }
+.tc-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.tc-dot { stroke: #fff; stroke-width: 2; }
+.tc-hair { stroke: #999; stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
+.tc-bar { transition: opacity .12s; }
+.tc-tip { position: absolute; top: 4px; transform: translateX(-50%); background: #fff; border: 1px solid #ddd; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.12); padding: 6px 10px; font-size: .82rem; pointer-events: none; white-space: nowrap; z-index: 2; color: #191919; }
+.tc-tip-h { color: #666; font-size: .75rem; margin-bottom: 2px; }
+.tc-tip-r { display: flex; align-items: center; gap: 6px; }
+.tc-tip-r i, .tc-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+.tc-legend { display: flex; gap: 14px; font-size: .82rem; color: #444; margin-top: 4px; }
+.tc-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.tc-table { margin-top: 6px; font-size: .85rem; }
+.tc-table summary { cursor: pointer; color: #666; }
+@media print { .tc-table, .tc-tip { display: none !important; } .tc-grid-wrap { grid-template-columns: 1fr 1fr; } .tc-chart { break-inside: avoid; } }
+.ms-report { margin-left: 4px; }
+.ms-show { font-weight: 600; }
+.ms-trends .tp-sec { margin: 0; }
+.ms-all td { vertical-align: top; }
+.tc-tools { margin-left: auto; display: inline-flex; gap: 6px; }
+.tc-tools .small-btn { padding: 2px 8px; font-size: .75rem; }
+.ms-trends .tp-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.ms-print-graphs { margin-left: auto; }
+@media print { .tc-tools, .ms-print-graphs { display: none !important; } }
+
+/* End of the year: archive or erase the class */
+#archive-card .arc-name { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-weight: 600; margin: 6px 0 10px; }
+#archive-card .arc-title { flex: 1 1 220px; max-width: 360px; padding: 8px 10px; border: 1px solid #c9cfdb; border-radius: 8px; font: inherit; }
+#archive-card .arc-h { font-size: 1rem; margin: 16px 0 6px; }
+#archive-card .arc-erase { border-top: 1px solid #e3e6ee; margin-top: 16px; }
+#archive-card .button.danger { background: #b42318; border-color: #b42318; color: #fff; }
+#archive-card .button.danger:hover { background: #8f1c13; }
+#archive-card .arc-items { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+#archive-card .arc-items li { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border: 1px solid #e3e6ee; border-radius: 8px; }
+#archive-card .arc-items small { color: #5b6472; }
+#archive-card .arc-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Setting: hide the short descriptions under tool names */
+html.hide-tool-desc .sec-text small { display: none; }
+html.hide-tool-desc .tt-switch .tt-menu button[data-tool]::after { content: none; display: none; }
+.desc-set { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 4px; padding-top: 12px; border-top: 1px solid #e3e6ee; cursor: pointer; }
+.desc-set input { width: 18px; height: 18px; margin-top: 2px; flex: none; }
+.desc-set span { display: grid; gap: 2px; }
+.desc-set small { color: var(--muted, #6b6457); }

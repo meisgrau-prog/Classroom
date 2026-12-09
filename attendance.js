@@ -23,9 +23,10 @@
   function syncClassroomAbsent(dayRec) {
     try {
       const s = JSON.parse(localStorage.getItem(STUDENTS) || "null"); if (!s) return;
-      const absent = Object.entries(dayRec || {}).filter(([, v]) => v === "A" || v === "E").map(([n]) => n).filter(n => s.names.includes(n));
-      if (JSON.stringify([...absent].sort()) === JSON.stringify([...(s.absent || [])].sort())) return;
-      s.absent = absent; localStorage.setItem(STUDENTS, JSON.stringify(s));
+      // once attendance is taken today, only Present / Late count as here in Classroom Tools
+      const rec = dayRec || {}, taken = Object.keys(rec).length > 0;
+      const absent = taken ? s.names.filter(n => !(rec[n] === "P" || rec[n] === "L")) : [];
+      s.absent = absent; s.day = today(); localStorage.setItem(STUDENTS, JSON.stringify(s));
     } catch {}
   }
   // called by Classroom Tools when someone is marked here / absent today
@@ -105,7 +106,7 @@
         return h("li", { class: "at-row s-" + (v || "none") },
           h("span", { class: "att-num" }, String(i + 1)),
           h("span", { class: "stu-av " + (v === "A" ? "grey" : v === "L" ? "gold" : "green") }, initials(n)),
-          h("span", { class: "at-name" }, n),
+          h("span", { class: "at-name" }, listName(n)),
           h("span", { class: "at-seg", role: "group", "aria-label": n }, STATUS.map(([k, l, c]) => h("button", { type: "button", class: "at-" + k, style: { "--c": c }, "aria-pressed": v === k ? "true" : "false", title: l, onclick: () => set(n, v === k ? "" : k) }, l))),
           (v && v !== "P") || note ? noteIn : null);
       }))));
@@ -125,7 +126,7 @@
       h("div", { class: "card" }, names.length > 6 ? listSearch("att-month", p, ".at-grid tbody tr", { name: ".at-g-name" }) : null, h("div", { class: "stu-scroll" }, h("table", { class: "at-grid" },
         h("thead", null, h("tr", null, h("th", { class: "at-g-name" }, "Student"), dates.map(d => h("th", { class: parseDay(d).getDay() === 0 ? "sun" : "" }, h("small", null, parseDay(d).toLocaleDateString("en-US", { weekday: "narrow" })), String(+d.slice(8)))), h("th", null, "A"), h("th", null, "L"))),
         h("tbody", null, names.map(n => { let a = 0, l = 0;
-          return h("tr", null, h("td", { class: "at-g-name" }, n), dates.map(d => { const v = (S.days[d] || {})[n] || ""; if (v === "A") a++; if (v === "L") l++;
+          return h("tr", null, h("td", { class: "at-g-name" }, listName(n)), dates.map(d => { const v = (S.days[d] || {})[n] || ""; if (v === "A") a++; if (v === "L") l++;
             return h("td", { class: "at-cell", title: v ? `${n} — ${fmt(d, { month: "short", day: "numeric" })}: ${label(v)}` : "", onclick: () => { day = d; show("take"); } }, v ? h("i", { class: "at-key", style: { background: (STATUS.find(s => s[0] === v) || [])[2] } }, v) : ""); }),
             h("td", { class: "num strong" }, String(a)), h("td", { class: "num" }, String(l))); })))),
         h("p", { class: "help", style: { margin: "8px 0 0" } }, "Click a day to change it. Saturdays are hidden unless something was marked.")));
@@ -142,7 +143,7 @@
       h("div", { class: "card" }, names.length > 6 ? listSearch("att-totals", p, ".stu-table tbody tr", { name: "strong" }) : null, h("div", { class: "stu-scroll" }, h("table", { class: "stu-table" },
         h("thead", null, h("tr", null, h("th", null, "Student"), STATUS.map(([, l]) => h("th", { class: "stu-num" }, l)), h("th", { class: "stu-num" }, "Days"), h("th", null, "Attendance"))),
         h("tbody", null, rows.map(r => h("tr", null,
-          h("td", null, h("div", { class: "stu-cell" }, h("span", { class: "stu-av " + (r.pct == null ? "grey" : r.pct >= 95 ? "green" : r.pct >= 85 ? "gold" : "grey") }, initials(r.n)), h("strong", null, r.n))),
+          h("td", null, h("div", { class: "stu-cell" }, h("span", { class: "stu-av " + (r.pct == null ? "grey" : r.pct >= 95 ? "green" : r.pct >= 85 ? "gold" : "grey") }, initials(r.n)), h("strong", null, listName(r.n)))),
           STATUS.map(([k]) => h("td", { class: "stu-num" }, String(r.c[k]))),
           h("td", { class: "stu-num" }, String(r.taken)),
           h("td", null, r.pct == null ? h("span", { class: "stu-none" }, "—") : h("span", { class: "stu-pill " + (r.pct >= 95 ? "green" : r.pct >= 85 ? "gold" : "grey") }, r.pct + "%"))))))),

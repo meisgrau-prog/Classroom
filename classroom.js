@@ -14,8 +14,21 @@
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(STORE) || "null");
-      if (s && Array.isArray(s.names)) state = { names: s.names, absent: Array.isArray(s.absent) ? s.absent : [] };
+      if (s && Array.isArray(s.names)) state = { names: s.names, absent: Array.isArray(s.absent) ? s.absent : [], day: s.day || "" };
     } catch {}
+    syncFromAttendance();
+  }
+  /* Today's attendance (Teacher Tools → Attendance) decides who's here: once it's been taken today,
+     only students marked Present or Late count as here. A new day starts with everyone here. */
+  const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  function attToday() { try { const s = JSON.parse(localStorage.getItem("teacher_attendance_v1") || "null"); const r = s && s.days && s.days[todayKey()]; return r && Object.keys(r).length ? r : null; } catch { return null; } }
+  function syncFromAttendance() {
+    const rec = attToday(), was = JSON.stringify(state.absent);
+    if (rec) state.absent = state.names.filter(n => !(rec[n] === "P" || rec[n] === "L"));
+    else if (state.day !== todayKey()) state.absent = [];
+    const changed = state.day !== todayKey() || was !== JSON.stringify(state.absent);
+    state.day = todayKey();
+    if (changed) save();
   }
   function save() {
     try { localStorage.setItem(STORE, JSON.stringify(state)); } catch {}
@@ -49,6 +62,8 @@
     return e;
   }
   const ICON = {
+    dreidel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M6 8h12l-1 8-5 6-5-6z"/><path d="M6 8l1 8M18 8l-1 8"/><path d="M10.5 11.5h3"/></svg>',
+    notes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1z"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/><path d="M8 11h8M8 15h5"/></svg>',
     students: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2c3 .2 5.5 2.7 5.5 5.8"/></svg>',
     groups: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>',
     number: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/><circle cx="16" cy="8" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="8" cy="16" r="1.2" fill="currentColor"/><circle cx="16" cy="16" r="1.2" fill="currentColor"/></svg>',
@@ -225,9 +240,11 @@
       picker: ["Random Student", ICON.student, pickerView],
       raffle: ["Raffle", ICON.raffle, raffleView],
       prizes: ["Prize Boxes", ICON.prizes, prizesView],
-      timer: ["Timer", ICON.timer, timerView]
+      timer: ["Timer", ICON.timer, timerView],
+      notes: ["Notes & Incidents", ICON.notes, notesView],
+      dreidel: ["Dreidel", ICON.dreidel, dreidelView]
     };
-    const keys = (OPTS.tools || ["students", "groups", "number", "picker", "raffle", "prizes", "timer"]).filter(k => k !== "timer" || window.TeacherTimer);
+    const keys = (OPTS.tools || ["students", "notes", "groups", "number", "picker", "raffle", "prizes", "timer", "dreidel"]).filter(k => k !== "timer" || window.TeacherTimer);
     const menu = h("nav", { class: "cr-menu", "aria-label": "Tools" });
     menu.style.gridTemplateColumns = `repeat(${keys.length === 6 ? 3 : keys.length === 7 || keys.length === 8 ? 4 : Math.min(5, Math.max(keys.length, 2))}, minmax(0, 1fr))`;
     keys.forEach(key => {
@@ -241,7 +258,7 @@
     show(current);
   }
   function show(key) {
-    current = key;
+    current = key; load();
     root.querySelectorAll(".cr-tool").forEach(b => b.setAttribute("aria-current", b.dataset.tool === key ? "true" : "false"));
     Object.entries(views).forEach(([k, v]) => v.el.classList.toggle("hidden", k !== key));
     if (views[key].refresh) views[key].refresh();
@@ -319,6 +336,8 @@
       const K = "teacher_attendance_v1", s = JSON.parse(localStorage.getItem(K) || "null") || { days: {}, notes: {} };
       const d = new Date(), key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       const day = s.days[key] || (s.days[key] = {});
+      // give everyone a mark, so nobody is left "not marked" (which would count as not here)
+      state.names.forEach(n => { if (!day[n]) day[n] = state.absent.includes(n) && n !== name ? "A" : "P"; });
       if (absent) day[name] = day[name] === "E" ? "E" : "A"; else if (day[name] === "A" || day[name] === "E" || !day[name]) day[name] = "P";
       localStorage.setItem(K, JSON.stringify(s));
     } catch {}
@@ -373,7 +392,7 @@
       startInp.addEventListener("input", () => { fillSelects(); update(); });
       useBtn.addEventListener("click", () => {
         if (state.names.length && !confirm(`Replace your current list (${state.names.length} students) with these ${names.length}?`)) return;
-        state = { names, absent: [] }; save();
+        state = { names: sortStudents(names), absent: [] }; save();
         chooser.classList.add("hidden");
         msg.className = "status ok"; msg.textContent = `✓ Loaded ${names.length} students from ${fileName}.`;
         refreshAll();
@@ -420,26 +439,29 @@
       clearTimeout(t);
       t = setTimeout(() => {
         const seen = new Set();
-        state.names = area.value.split("\n").map(s => s.replace(/\s+/g, " ").trim()).filter(n => n && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase()));
+        state.names = sortStudents(area.value.split("\n").map(s => s.replace(/\s+/g, " ").trim()).filter(n => n && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase())));
         state.absent = state.absent.filter(n => state.names.includes(n));
         save(); drawChips();
       }, 400);
     });
     const count = h("span", { class: "cr-count" });
+    const attNote = h("p", { class: "help cr-attnote" }, "✔ Filled in from today's attendance in Teacher Tools. Only students marked Present or Late count as here; changes here update today's attendance too.");
     const chips = h("ol", { class: "att-list" });
     const hereSearch = listSearch("cr-here", chips, ".att-row", { name: ".att-name" });
     function drawChips() {
       chips.innerHTML = "";
       hereSearch.hidden = state.names.length <= 6;
       const here = present().length;
-      count.textContent = state.names.length ? `${here} here · ${state.names.length - here} absent · ${state.names.length} total` : "No students yet";
+      const rec = attToday(), unmarked = rec ? state.names.filter(n => !rec[n]).length : 0;
+      count.textContent = state.names.length ? `${here} here · ${state.names.length - here} absent${unmarked ? ` (${unmarked} not marked yet)` : ""} · ${state.names.length} total` : "No students yet";
+      attNote.hidden = !rec;
       state.names.forEach((n, i) => {
         const away = state.absent.includes(n);
         const set = a => { state.absent = a ? state.absent.filter(x => x !== n).concat(n) : state.absent.filter(x => x !== n); save(); markAttendance(n, a); drawChips(); };
         chips.appendChild(h("li", { class: "att-row" + (away ? " away" : "") },
           h("span", { class: "att-num" }, String(i + 1)),
           h("span", { class: "stu-av " + (away ? "grey" : "green") }, n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join("").toUpperCase()),
-          h("span", { class: "att-name" }, n),
+          h("span", { class: "att-name" }, listName(n)),
           h("span", { class: "att-switch", role: "group", "aria-label": n },
             h("button", { type: "button", "aria-pressed": away ? "false" : "true", onclick: () => set(false) }, "Here"),
             h("button", { type: "button", class: "absent", "aria-pressed": away ? "true" : "false", onclick: () => set(true) }, "Absent"))));
@@ -455,14 +477,99 @@
         h("div", { class: "cr-row" },
           h("h2", { class: "section-title", style: "margin:0" }, "Who's Here Today"), count),
         h("p", { class: "help" }, "Mark anyone who's out today. Absent students are left out of groups and picks."),
+        attNote,
         hereSearch, chips,
         h("div", { class: "actions" },
-          h("button", { type: "button", class: "button secondary", onclick: () => { state.absent.slice().forEach(n => markAttendance(n, false)); state.absent = []; save(); drawChips(); } }, "Mark everyone here"),
+          h("button", { type: "button", class: "button secondary", onclick: () => { state.absent = []; state.names.forEach(n => markAttendance(n, false)); save(); drawChips(); } }, "Mark everyone here"),
           h("button", { type: "button", class: "small-btn danger", onclick: () => {
             if (state.names.length && confirm("Remove all students from this device?")) { state = { names: [], absent: [] }; save(); refreshAll(); }
           } }, "Clear list")))
     );
     return { el, refresh: () => { if (document.activeElement !== area) area.value = state.names.join("\n"); drawChips(); } };
+  }
+
+  /* ---------- Notes & Incidents (saved with Teacher Tools → Behavior & Notes) ---------- */
+  const BH = "teacher_behavior_v1";
+  const BH_TYPES = [["infraction", "⚠️ Incident", "#b42318"], ["positive", "⭐ Positive", "#2f8f57"], ["note", "📝 Note", "#3f63a8"]];
+  const BH_DEFAULTS = {
+    infraction: ["Late", "Sent out", "Disrupting", "Talking out of turn", "Not prepared", "No homework", "Phone / device", "Dress code", "Disrespect", "Physical", "Left without permission", "Other"],
+    positive: ["Helped a classmate", "Great participation", "Improvement", "Extra effort", "Kindness", "Leadership", "Excellent work"],
+    note: ["General", "Academic", "Social", "Health", "Family", "Other"]
+  };
+  function bhRead() { let s = null; try { s = JSON.parse(localStorage.getItem(BH) || "null"); } catch {} s = s && typeof s === "object" ? s : {}; s.entries = Array.isArray(s.entries) ? s.entries : []; s.settings = Object.assign({}, BH_DEFAULTS, s.settings || {}); return s; }
+  function bhWrite(s) { try { localStorage.setItem(BH, JSON.stringify(s)); return true; } catch { alert("Couldn't save — this device's storage is full."); return false; } }
+  function notesView() {
+    const F = { who: new Set(), type: "infraction", cats: new Set(), all: false };
+    const el = h("div", { class: "cr-view" });
+    const msg = h("p", { class: "status" });
+    function draw() {
+      el.innerHTML = "";
+      const S = bhRead(), list = F.all ? state.names : present();
+      [...F.who].forEach(n => { if (!state.names.includes(n)) F.who.delete(n); });
+      const stuBox = h("div", { class: "cr-nt-stu" }, list.map(n => h("button", { type: "button", class: "cr-nt-chip", "aria-pressed": F.who.has(n) ? "true" : "false",
+        onclick: e => { F.who.has(n) ? F.who.delete(n) : F.who.add(n); e.currentTarget.setAttribute("aria-pressed", F.who.has(n) ? "true" : "false"); count.textContent = F.who.size ? `${F.who.size} chosen` : ""; } }, listName(n))));
+      const count = h("span", { class: "cr-count" }, F.who.size ? `${F.who.size} chosen` : "");
+      const allChk = h("input", { type: "checkbox" }); allChk.checked = F.all; allChk.addEventListener("change", () => { F.all = allChk.checked; draw(); });
+      const color = BH_TYPES.find(t => t[0] === F.type)[2];
+      const cats = h("div", { class: "cr-nt-cats" }, (S.settings[F.type] || []).map(c => h("button", { type: "button", class: "cr-nt-cat", style: `--c:${color}`, "aria-pressed": F.cats.has(c) ? "true" : "false",
+        onclick: e => { F.cats.has(c) ? F.cats.delete(c) : F.cats.add(c); e.currentTarget.setAttribute("aria-pressed", F.cats.has(c) ? "true" : "false"); } }, c)));
+      const note = h("textarea", { class: "cr-nt-note", rows: "3", placeholder: "What happened? (optional)" });
+      const save = h("button", { type: "button", class: "button", onclick: () => {
+        if (!F.who.size) { msg.className = "status err"; msg.textContent = "Tap a student first."; return; }
+        if (!F.cats.size && !note.value.trim()) { msg.className = "status err"; msg.textContent = "Pick what happened, or write a note."; return; }
+        const s = bhRead(), d = new Date(), pad = x => String(x).padStart(2, "0"), created = Date.now(), who = [...F.who];
+        who.forEach((n, i) => s.entries.push({ id: "b" + created.toString(36) + Math.random().toString(36).slice(2, 7), student: n, date: todayKey(), time: `${pad(d.getHours())}:${pad(d.getMinutes())}`, period: "",
+          type: F.type, cats: [...F.cats], actions: [], note: note.value.trim(), followUp: null, created: created + i }));
+        if (!bhWrite(s)) return;
+        msg.className = "status ok"; msg.textContent = `✓ Saved for ${who.length === 1 ? who[0] : who.length + " students"}.`;
+        F.who.clear(); F.cats.clear(); draw();
+      } }, "Save");
+      const todays = S.entries.filter(e => e.date === todayKey()).sort((a, b) => (b.created || 0) - (a.created || 0));
+      el.append(
+        h("div", { class: "card" },
+          h("div", { class: "cr-row" }, h("h2", { class: "section-title", style: "margin:0" }, "1. Who"), count),
+          list.length ? null : h("p", { class: "help" }, state.names.length ? "Everyone is marked absent." : "Add your students first (Students)."),
+          list.length > 6 ? listSearch("cr-notes", stuBox, ".cr-nt-chip") : null, stuBox,
+          h("label", { class: "check-line", style: "margin-top:8px" }, allChk, " Show absent students too")),
+        h("div", { class: "card" },
+          h("h2", { class: "section-title" }, "2. What"),
+          h("div", { class: "cr-nt-types", role: "group" }, BH_TYPES.map(([k, l, c]) => h("button", { type: "button", style: `--c:${c}`, "aria-pressed": F.type === k ? "true" : "false", onclick: () => { F.type = k; F.cats.clear(); draw(); } }, l))),
+          cats, note, msg, h("div", { class: "actions" }, save)),
+        h("div", { class: "card" },
+          h("div", { class: "cr-row" }, h("h2", { class: "section-title", style: "margin:0" }, "Today"), h("span", { class: "cr-count" }, todays.length ? `${todays.length} so far` : "Nothing yet today")),
+          todays.length ? h("ul", { class: "cr-nt-list" }, todays.map(e => { const t = BH_TYPES.find(x => x[0] === e.type) || BH_TYPES[2];
+            return h("li", { style: `--c:${t[2]}` }, h("strong", null, e.student), h("span", null, t[1] + (e.cats && e.cats.length ? " · " + e.cats.join(", ") : "") + (e.note ? " — " + e.note : "")),
+              h("button", { type: "button", class: "small-btn danger", onclick: () => { if (!confirm("Delete this entry?")) return; const s = bhRead(); s.entries = s.entries.filter(x => x.id !== e.id); bhWrite(s); draw(); } }, "Delete")); })) : null,
+          h("p", { class: "help", style: "margin:10px 0 0" }, "Saved on this device with Behavior & Notes in Teacher Tools, where you can see everything, edit, and print.")));
+    }
+    return { el, refresh: draw };
+  }
+
+  /* ---------- Dreidel (the Dreidel game, inside Classroom Tools) ---------- */
+  function dreidelView() {
+    const frame = h("iframe", { class: "cr-dreidel", title: "Dreidel game", allow: "fullscreen", allowfullscreen: "" });
+    const el = h("div", { class: "cr-view" }, h("div", { class: "card cr-dreidel-card" }, frame));
+    let loaded = false;
+    // the game's Full screen button: make the whole game frame full screen (or fill the window where real full screen isn't available)
+    const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+    const fakeOff = () => { frame.classList.remove("cr-dreidel-full"); document.body.classList.remove("cr-fs-lock"); };
+    const tellGame = () => { try { frame.contentWindow.postMessage({ dreidelFs: false }, "*"); } catch {} };
+    window.addEventListener("message", e => {
+      if (!frame.contentWindow || e.source !== frame.contentWindow || !e.data || typeof e.data.dreidelFs !== "boolean") return;
+      if (e.data.dreidelFs) {
+        const fake = () => { frame.classList.add("cr-dreidel-full"); document.body.classList.add("cr-fs-lock"); };
+        const req = frame.requestFullscreen || frame.webkitRequestFullscreen;
+        if (req) { try { const p = req.call(frame); if (p && p.catch) p.catch(fake); } catch { fake(); } } else fake();
+      } else {
+        fakeOff();
+        if (fsEl() === frame) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      }
+    });
+    const onFsChange = () => { if (fsEl() !== frame && !frame.classList.contains("cr-dreidel-full")) tellGame(); };
+    document.addEventListener("fullscreenchange", onFsChange); document.addEventListener("webkitfullscreenchange", onFsChange);
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && frame.classList.contains("cr-dreidel-full")) { fakeOff(); tellGame(); } });
+    return { el, refresh: () => { if (loaded || el.classList.contains("hidden")) return; loaded = true;
+      if (window.DREIDEL_HTML) frame.srcdoc = window.DREIDEL_HTML; else frame.src = "Dreidel-Game.html"; } };
   }
 
   /* ---------- Group Maker ---------- */

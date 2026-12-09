@@ -26,12 +26,12 @@
 
   const ACCENTS = { navy: ["#14213d", "#b8954f", "Navy & gold"], burgundy: ["#5e1a26", "#b8954f", "Burgundy"], forest: ["#1d4536", "#a8894a", "Forest green"], royal: ["#1f3a7a", "#9aa7c7", "Royal blue"], charcoal: ["#222222", "#888888", "Black & grey"] };
   const LAYOUTS = [["classic", "Classic", "Centered, with a crest-style top"], ["letterhead", "Letterhead", "Name on the left, title on the right"], ["minimal", "Simple", "Clean and light"]];
-  const SECTIONS = [["info", "Student information"], ["grades", "Grades (averages)"], ["gradesDetail", "Every grade (detail)"], ["attendance", "Attendance"], ["calls", "Parent contact log"], ["goals", "Goals & progress"], ["support", "Student support log"], ["behavior", "Behavior & notes"]];
+  const SECTIONS = [["info", "Student information"], ["trends", "Graphs over time"], ["grades", "Grades (averages)"], ["gradesDetail", "Every grade (detail)"], ["attendance", "Attendance"], ["calls", "Parent contact log"], ["goals", "Goals & progress"], ["support", "Student support log"], ["behavior", "Behavior & notes"]];
   const PRESETS = {
-    pta: { icon: "🤝", label: "Parent–Teacher Meeting", sub: "Grades, attendance, goals and room for notes", title: "Parent–Teacher Conference", sections: ["grades", "attendance", "goals"], comments: true, meeting: true, signatures: false, notes: false },
-    transcript: { icon: "📜", label: "Transcript", sub: "A formal record of grades and attendance", title: "Student Transcript", sections: ["info", "grades", "attendance"], comments: false, meeting: false, signatures: true, notes: false },
-    card: { icon: "🏅", label: "Report Card", sub: "Grades, attendance and your comment", title: "Report Card", sections: ["grades", "attendance"], comments: true, meeting: false, signatures: true, notes: false },
-    full: { icon: "🗂", label: "Full Record", sub: "Everything, with private notes — for school use", title: "Student Record", sections: ["info", "grades", "gradesDetail", "attendance", "calls", "goals", "support", "behavior"], comments: true, meeting: false, signatures: false, notes: true },
+    pta: { icon: "", label: "Parent–Teacher Meeting", sub: "Grades, attendance, goals and room for notes", title: "Parent–Teacher Conference", sections: ["grades", "attendance", "goals"], comments: true, meeting: true, signatures: false, notes: false },
+    transcript: { icon: "", label: "Transcript", sub: "A formal record of grades and attendance", title: "Student Transcript", sections: ["info", "grades", "attendance"], comments: false, meeting: false, signatures: true, notes: false },
+    card: { icon: "", label: "Report Card", sub: "Grades, attendance and your comment", title: "Report Card", sections: ["grades", "attendance"], comments: true, meeting: false, signatures: true, notes: false },
+    full: { icon: "", label: "Full Record", sub: "Everything, with private notes — for school use", title: "Student Record", sections: ["info", "grades", "gradesDetail", "attendance", "calls", "goals", "support", "behavior"], comments: true, meeting: false, signatures: false, notes: true },
     custom: { icon: "✏️", label: "Custom", sub: "Pick exactly what goes on it", title: "Student Report", sections: null }
   };
 
@@ -87,6 +87,7 @@
     out.push(...headerBlock(name));
     if (R.look.opening.trim()) out.push(h("div", { class: "rp-opening" }, R.look.opening.trim()));
     if (secs.has("info")) out.push(P().infoSection(name));
+    if (secs.has("trends") && P().trendsSection) out.push(P().trendsSection([name], from, to));
     if (secs.has("grades") || secs.has("gradesDetail")) out.push(P().gradesSection(name, from, to, secs.has("gradesDetail")));
     if (secs.has("attendance")) out.push(P().attendanceSection(name, from, to, notes));
     if (secs.has("goals") && P().goalsSection) out.push(P().goalsSection(name, notes));
@@ -102,7 +103,7 @@
       h("div", null, h("div", { class: "rp-sign-line" }), h("small", null, "Teacher signature"), h("div", { class: "rp-sign-line short" }), h("small", null, "Date")),
       h("div", null, h("div", { class: "rp-sign-line" }), h("small", null, "Parent / guardian signature"), h("div", { class: "rp-sign-line short" }), h("small", null, "Date"))));
     // action buttons (edit/delete) from the tool views don't belong on paper
-    out.forEach(el => el.querySelectorAll && el.querySelectorAll(".tp-act, button").forEach(b => b.remove()));
+    out.forEach(el => el.querySelectorAll && el.querySelectorAll(".tp-act, button, .tc-table, .tc-tools").forEach(b => b.remove()));
     return out;
   }
 
@@ -198,7 +199,7 @@
     const pad = () => { if (o.fullSheet && all.length % 2) all.push(blankPage()); };
     if (o.summary && names.length > 1 && P().classSummary) {
       const { from, to } = dates();
-      const pages = layOut(null, [...headerBlock(null), P().classSummary(names, from, to)]);
+      const pages = layOut(null, [...headerBlock(null), P().classSummary(names, from, to)].concat(new Set(sectionsNow()).has("trends") && P().trendsSection ? [P().trendsSection(names, from, to, null, "Class Over Time")] : []));
       finish(pages, "Class summary · " + title); all.push(...pages); pad();
     }
     names.forEach(n => {
@@ -243,17 +244,17 @@
     const kinds = h("div", { class: "rp-kinds" }, Object.entries(PRESETS).map(([k, p]) => h("button", { type: "button", class: "rp-kind", "aria-pressed": o.preset === k ? "true" : "false", onclick: () => {
       o.preset = k; if (p.sections) { o.sections = p.sections.slice(); ["comments", "meeting", "signatures", "notes"].forEach(x => { o[x] = !!p[x]; }); }
       changed(true);
-    } }, h("span", { class: "rp-kind-ico" }, p.icon), h("strong", null, p.label), h("small", null, p.sub))));
+    } }, h("strong", null, p.label), h("small", null, p.sub))));
 
     // 2. who
     const chosen = new Set(o.chosen);
-    const boxes = h("div", { class: "rp-who-list" }, names.map(n => h("label", { class: "check-line rp-who-item" },
-      h("input", { type: "checkbox", checked: chosen.has(n) ? true : null, onchange: e => { e.target.checked ? chosen.add(n) : chosen.delete(n); o.chosen = names.filter(x => chosen.has(x)); count(); changed(); } }), " ", h("span", { class: "rp-who-name" }, n))));
+    const boxes = h("div", { class: "rp-who-list" }, names.map(n => h("label", { class: "check-line rp-who-item", "data-name": n },
+      h("input", { type: "checkbox", checked: chosen.has(n) ? true : null, onchange: e => { e.target.checked ? chosen.add(n) : chosen.delete(n); o.chosen = names.filter(x => chosen.has(x)); count(); changed(); } }), " ", h("span", { class: "rp-who-name" }, listName(n)))));
     const cnt = h("span", { class: "help" });
     const count = () => { cnt.textContent = o.who === "all" ? `${names.length} students` : `${o.chosen.length} of ${names.length} chosen`; };
     const pick = h("div", { class: "rp-pick" + (o.who === "all" ? " hidden" : "") },
       h("div", { class: "rp-pick-bar" }, listSearch("reports-who", boxes, ".rp-who-item", { name: ".rp-who-name" }),
-        h("button", { type: "button", class: "small-btn", onclick: () => { boxes.querySelectorAll(".rp-who-item:not(.ls-hide) input").forEach(c => { c.checked = true; chosen.add(c.closest("label").textContent.trim()); }); o.chosen = names.filter(x => chosen.has(x)); count(); changed(); } }, "Select all shown"),
+        h("button", { type: "button", class: "small-btn", onclick: () => { boxes.querySelectorAll(".rp-who-item:not(.ls-hide) input").forEach(c => { c.checked = true; chosen.add(c.closest("label").dataset.name); }); o.chosen = names.filter(x => chosen.has(x)); count(); changed(); } }, "Select all shown"),
         h("button", { type: "button", class: "small-btn", onclick: () => { boxes.querySelectorAll("input").forEach(c => { c.checked = false; }); chosen.clear(); o.chosen = []; count(); changed(); } }, "None")),
       boxes);
     const whoSeg = h("div", { class: "pl-seg" }, [["all", `Whole class (${names.length})`], ["some", "Choose students"]].map(([k, l]) => h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": o.who === k ? "true" : "false", onclick: e => {
@@ -323,8 +324,8 @@
       h("div", { class: "card rp-side-card" },
         h("h3", null, "Preview"), previewBox,
         h("div", { class: "rp-go" },
-          h("button", { type: "button", class: "button secondary", onclick: () => preview() }, "👁 See every page"),
-          h("button", { type: "button", class: "button", onclick: () => go() }, "🖨 Print")),
+          h("button", { type: "button", class: "button secondary", onclick: () => preview() }, "See every page"),
+          h("button", { type: "button", class: "button", onclick: () => go() }, "Print")),
         msgEl));
     root.appendChild(h("div", { class: "rp-layout" }, left, right));
     schedulePreview(0);
@@ -374,7 +375,7 @@
     const [c1, c2] = ACCENTS[R.look.accent] || ACCENTS.navy; list.style.setProperty("--rp-c1", c1); list.style.setProperty("--rp-c2", c2);
     overlay.appendChild(h("div", { class: "rp-overlay-box" },
       h("div", { class: "rp-overlay-bar" }, h("strong", null, `${pages.length} page${pages.length === 1 ? "" : "s"}` + (R.opts.fullSheet ? ` · ${Math.ceil(pages.length / 2)} sheets two-sided` : "")),
-        h("span", null, h("button", { type: "button", class: "button", onclick: () => { close(); go(); } }, "🖨 Print"), " ", h("button", { type: "button", class: "button secondary", onclick: close }, "Close"))),
+        h("span", null, h("button", { type: "button", class: "button", onclick: () => { close(); go(); } }, "Print"), " ", h("button", { type: "button", class: "button secondary", onclick: close }, "Close"))),
       list));
     document.body.appendChild(overlay); document.addEventListener("keydown", esc);
     const first = list.querySelector(".rp-page"); if (first) list.style.zoom = String(Math.min(0.85, (list.clientWidth - 24) / first.offsetWidth));

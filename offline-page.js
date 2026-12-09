@@ -204,7 +204,7 @@
       box.appendChild(h("div", { class: "card" },
         h("h2", { class: "section-title" }, "How Sections Open"),
         h("p", { class: "help" }, "“Tool bar” shows the tools across the top. “Buttons” or “List” opens a page of choices; press one to go to that tool, and use ‹ Back to return to the choices."),
-        rows, msg2));
+        rows, window.toolDescSetting ? toolDescSetting() : null, msg2));
 
     // what shows on Home
     if (views.home && window.TeacherHome) {

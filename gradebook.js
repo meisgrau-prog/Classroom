@@ -43,7 +43,7 @@
   }
   function save() { try { localStorage.setItem(STORE, JSON.stringify(G)); } catch (e) { alert("Couldn't save — this browser's storage may be full. Download a backup in Settings."); } }
   function students() { try { const s = JSON.parse(localStorage.getItem(STUDENTS) || "null"); return s && Array.isArray(s.names) ? s.names : []; } catch { return []; } }
-  function setStudents(names) { try { const s = JSON.parse(localStorage.getItem(STUDENTS) || "null") || {}; localStorage.setItem(STUDENTS, JSON.stringify({ names, absent: (s.absent || []).filter(n => names.includes(n)) })); } catch {} }
+  function setStudents(names) { try { const s = JSON.parse(localStorage.getItem(STUDENTS) || "null") || {}; localStorage.setItem(STUDENTS, JSON.stringify({ names: sortStudents(names), absent: (s.absent || []).filter(n => names.includes(n)), day: s.day })); } catch {} }
   const cats = () => G.settings.cats;
   const cat = id => cats().find(c => c.id === id);
   const subjKeys = c => (c.subjects && c.subjects.length) ? c.subjects : ["_"];
@@ -467,7 +467,7 @@
           const shownC = cats().filter(c => c.show && c.better !== "text");
           const lines = [["Student", ...shownC.map(c => c.name)].join("\t")].concat(names.map(s => [s, ...shownC.map(c => score(c, s, from, to).text)].join("\t")));
           copyText(lines.join("\n"), e.currentTarget);
-        } }, "📋 Copy table"),
+        } }, "Copy table"),
         h("button", { type: "button", class: "button secondary", onclick: () => download(`Gradebook ${from} to ${to}.xlsx`, exportWorkbook(from, to)) }, "Download Excel"),
         h("button", { type: "button", class: "button secondary", onclick: () => window.print() }, "Print"))));
     p.appendChild(h("h2", { class: "gb-print-title" }, `Gradebook — ${fmt(from, { month: "short", day: "numeric" })} to ${fmt(to, { month: "short", day: "numeric", year: "numeric" })}`));
@@ -489,13 +489,13 @@
     names.forEach(s => shown.forEach(c => { const x = score(c, s, from, to); if (x.p != null && x.p < G.settings.attention) flags.push({ s, c, x }); }));
     const att = h("div", { class: "card" }, h("h3", null, "Needs attention ", h("span", { class: "pl-count" }, String(new Set(flags.map(f => f.s)).size))),
       h("p", { class: "help" }, `Below ${G.settings.attention}% in a category for these dates. Click a category to fix grades.`));
-    if (!flags.length) att.appendChild(h("p", { class: "pl-none" }, "Nobody is below the line. 👏"));
+    if (!flags.length) att.appendChild(h("p", { class: "pl-none" }, "Nobody is below the line."));
     else {
       const by = {}; flags.forEach(f => (by[f.s] = by[f.s] || []).push(f));
       const flagList = h("div", { class: "gb-flags" });
       if (Object.keys(by).length > 6) att.appendChild(listSearch("gb-flags", flagList, ".gb-flag", { name: "strong" }));
       att.appendChild(flagList); flagList.append(...Object.entries(by).map(([s, fs]) => h("div", { class: "gb-flag" },
-        h("button", { type: "button", class: "gb-link", onclick: () => studentDetail(s, from, to) }, h("strong", null, s)),
+        h("button", { type: "button", class: "gb-link", onclick: () => studentDetail(s, from, to) }, h("strong", null, listName(s))),
         fs.map(f => h("button", { type: "button", class: "pl-tag gb-tag-btn", style: { background: f.c.color, borderColor: f.c.color, color: "#fff" }, title: "Open in Enter Grades", onclick: () => goGrid(f.c, s, from, to) }, `${f.c.name}: ${f.x.text}`)))));
     }
     p.appendChild(att);
@@ -503,7 +503,7 @@
     const table = h("table", { class: "gb-table" },
       h("thead", null, h("tr", null, h("th", null, "Student"), shown.map(c => h("th", { style: { borderTopColor: c.color } }, h("button", { type: "button", class: "gb-th-btn", onclick: () => goGrid(c, null, from, to) }, c.name), h("small", null, c.better === "low" ? "total" : isSum(c) ? "added up" : c.max ? `of ${c.max}` : ""))))),
       h("tbody", null, names.map(s => h("tr", null,
-        h("th", null, h("button", { type: "button", class: "gb-link", onclick: () => studentDetail(s, from, to) }, s)),
+        h("th", null, h("button", { type: "button", class: "gb-link", onclick: () => studentDetail(s, from, to) }, listName(s))),
         shown.map(c => { const x = score(c, s, from, to); return h("td", { class: "gb-c gb-go " + tone(x.p), title: `Open ${c.name} for ${s} in Enter Grades`, onclick: () => goGrid(c, s, from, to) }, x.text); })))));
     p.appendChild(h("div", { class: "card gb-scroll" }, h("h3", null, "Students ", h("small", { class: "help" }, `${fmt(from, { month: "short", day: "numeric" })} – ${fmt(to, { month: "short", day: "numeric", year: "numeric" })}`)),
       names.length > 6 ? listSearch("gb-dash", table, "tbody tr", { name: "th" }) : null, table,
@@ -605,8 +605,8 @@
         h("button", { type: "button", class: "small-btn", title: "Next " + UNIT, onclick: () => move(1) }, "Next ›"),
         view.span === "custom" ? null : h("button", { type: "button", class: "small-btn", onclick: () => { view.week = view.span === "week" ? weekStartOf(today()) : today(); drawGrid(); } }, "This " + UNIT)),
       c.better === "text" ? null : h("span", { class: "gb-copy" },
-        h("button", { type: "button", class: "small-btn", title: "Copy each student's name and total", onclick: e => copyTotals(true, e.currentTarget) }, "📋 Copy names + totals"),
-        h("button", { type: "button", class: "small-btn", title: "Copy just the totals column, in class-list order", onclick: e => copyTotals(false, e.currentTarget) }, "📋 Copy totals only"),
+        h("button", { type: "button", class: "small-btn", title: "Copy each student's name and total", onclick: e => copyTotals(true, e.currentTarget) }, "Copy names + totals"),
+        h("button", { type: "button", class: "small-btn", title: "Copy just the totals column, in class-list order", onclick: e => copyTotals(false, e.currentTarget) }, "Copy totals only"),
         h("button", { type: "button", class: "small-btn", title: "Download these grades and totals as an Excel sheet", onclick: () => gridExcel() }, "⬇ Excel"),
         h("button", { type: "button", class: "small-btn", title: "Download just the names and totals as an Excel sheet", onclick: () => gridExcel(true) }, "⬇ Totals only (Excel)")),
       h("span", { class: "gb-fill" }, h("label", null, "Fill blanks with ", fillIn),
@@ -621,7 +621,7 @@
       dates.map(d => h("th", { class: d === today() ? "today" : "" }, fmt(d))), c.better === "text" ? null : h("th", { class: "gb-avg" }, c.better === "low" || isSum(c) ? "Total" : "Avg"))));
     const body = h("tbody");
     names.forEach((s, r) => {
-      const tr = h("tr", { class: view.focus === s ? "gb-focus" : null }, h("th", { class: "gb-name" }, s));
+      const tr = h("tr", { class: view.focus === s ? "gb-focus" : null }, h("th", { class: "gb-name", "data-name": s }, listName(s)));
       dates.forEach((d, ci) => {
         const td = h("td", { "data-r": r, "data-c": ci, class: "gb-cell" + (c.better === "text" ? " text" : "") });
         td.textContent = getV(c.id, sk, d, s) || "";
@@ -636,7 +636,7 @@
     let gbFind = null;
     if (names.length > 6) {
       const dlId = "gb-find-names";
-      const inp = h("input", { type: "search", class: "si-search", list: dlId, placeholder: "🔍 Find a student…", "aria-label": "Find a student", autocomplete: "off" });
+      const inp = h("input", { type: "search", class: "si-search", list: dlId, placeholder: "Find a student…", "aria-label": "Find a student", autocomplete: "off" });
       const miss = h("span", { class: "gb-find-msg", "aria-live": "polite" });
       const jump = () => {
         const v = inp.value.trim().toLowerCase(); if (!v) return false;
@@ -670,18 +670,18 @@
       const last = [...tbl.querySelectorAll("thead th")].pop().textContent.trim() || "Total";
       const title = c.name + (sk && sk !== "_" ? " · " + sk : "");
       const rows = [[{ v: title + " — " + periodText(true), s: 4 }], [], [{ v: "Student", s: 1 }, { v: last, s: 1 }]];
-      tbl.querySelectorAll("tbody tr:not(.gb-foot)").forEach(tr => { const n = tr.querySelector("th").textContent.trim(), t = ((tr.querySelector(".gb-avg") || {}).textContent || "").trim(); rows.push([n, /^-?\d+(\.\d+)?$/.test(t) ? +t : t]); });
+      tbl.querySelectorAll("tbody tr:not(.gb-foot)").forEach(tr => { const n = (tr.querySelector("th").dataset.name || tr.querySelector("th").textContent).trim(), t = ((tr.querySelector(".gb-avg") || {}).textContent || "").trim(); rows.push([n, /^-?\d+(\.\d+)?$/.test(t) ? +t : t]); });
       excel([{ name: "Totals", rows, widths: [26, 16], freeze: [0, 3] }], `${title} totals - ${periodFile()}.xlsx`);
       return;
     }
     const head = [...tbl.querySelectorAll("thead th")].map((th, i) => i ? th.textContent : "Student");
     const rows = [[{ v: c.name + (sk && sk !== "_" ? " · " + sk : "") + " — " + periodText(true), s: 4 }], [], head.map(t => ({ v: t, s: 1 }))];
-    tbl.querySelectorAll("tbody tr").forEach(tr => rows.push([...tr.children].map((td, i) => { const t = td.textContent.trim(); const n = i > 0 && /^-?\d+(\.\d+)?$/.test(t) ? +t : t; return i === 0 || tr.classList.contains("gb-foot") ? { v: n, s: 4 } : n; })));
+    tbl.querySelectorAll("tbody tr").forEach(tr => rows.push([...tr.children].map((td, i) => { const t = ((i === 0 && td.dataset.name) || td.textContent).trim(); const n = i > 0 && /^-?\d+(\.\d+)?$/.test(t) ? +t : t; return i === 0 || tr.classList.contains("gb-foot") ? { v: n, s: 4 } : n; })));
     excel([{ name: sheetName(c.name, new Set()), rows, widths: [22, ...head.slice(1).map(() => 12)], freeze: [1, 3] }], `${c.name}${sk && sk !== "_" ? " " + sk : ""} - ${periodFile()}.xlsx`);
   }
   function copyTotals(withNames, btn) {
     const tbl = panels.grid.querySelector(".gb-grid"); if (!tbl) return;
-    const rows = [...tbl.querySelectorAll("tbody tr:not(.gb-foot)")].map(tr => { const n = tr.querySelector("th").textContent, t = (tr.querySelector(".gb-avg") || {}).textContent || ""; return withNames ? n + "\t" + t : t; });
+    const rows = [...tbl.querySelectorAll("tbody tr:not(.gb-foot)")].map(tr => { const n = tr.querySelector("th").dataset.name || tr.querySelector("th").textContent, t = (tr.querySelector(".gb-avg") || {}).textContent || ""; return withNames ? n + "\t" + t : t; });
     copyText(rows.join("\n"), btn);
   }
   function fillBlanks(v, colOnly) {

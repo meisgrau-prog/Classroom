@@ -134,9 +134,9 @@
         h("a", { class: "ts-stat", href: "teacher-tools.html#history" }, h("span", { class: "ts-stat-num" }, String(pl.callsThisWeek)), h("span", { class: "ts-stat-label" }, "Calls this week"), h("small", null, pl.students + " students in class"))),
       birthdays: () => {
         const list = birthdaysThisWeek();
-        return card("🎂 This week's birthdays", ["Student Info", "teacher-tools.html#info"],
+        return card("This week's birthdays", ["Student Info", "teacher-tools.html#info"],
           list.length ? h("ul", { class: "th-list" }, list.map(b => h("li", { class: b.today ? "today" : b.past ? "past" : "" },
-            h("strong", null, b.name), h("span", null, b.today ? "Today! 🎉" : b.day.toLocaleDateString("en-US", { weekday: "long" })), b.age ? h("small", null, `turns ${b.age}`) : null)))
+            h("strong", null, listName(b.name)), h("span", null, b.today ? "Today!" : b.day.toLocaleDateString("en-US", { weekday: "long" })), b.age ? h("small", null, `turns ${b.age}`) : null)))
             : none(Object.keys(getBdays()).length ? "No birthdays this week." : "No birthdays added yet."));
       },
       followups: () => pl && card("Follow-ups", ["Open Phone Log", "teacher-tools.html#follow"],
@@ -144,15 +144,15 @@
           h("strong", null, f.name), h("span", null, f.due ? (f.overdue ? "Overdue · " : f.today ? "Due today · " : "Due ") + fmtDay(f.due) : "No date"))))
           : none("No open follow-ups.")),
       duecalls: () => pl && card("Families due for a call", ["Log a call", "teacher-tools.html"],
-        pl.dueList.length ? h("ul", { class: "th-list" }, pl.dueList.slice(0, 10).map(d => h("li", null, h("strong", null, d.name), h("span", null, d.days == null ? "Never called" : d.days + " days ago"))))
-          : none(pl.students ? "Everyone has been called recently. 👏" : "Add your class list in Teacher Tools.")),
+        pl.dueList.length ? h("ul", { class: "th-list" }, pl.dueList.slice(0, 10).map(d => h("li", null, h("strong", null, listName(d.name)), h("span", null, d.days == null ? "Never called" : d.days + " days ago"))))
+          : none(pl.students ? "Everyone has been called recently." : "Add your class list in Teacher Tools.")),
       recent: () => pl && card("Recent calls", ["History", "teacher-tools.html#history"],
         pl.recent.length ? h("ul", { class: "th-list" }, pl.recent.map(c => h("li", null, h("strong", null, c.name), h("span", null, fmtDay(c.ts) + (c.result ? " · " + c.result : "")))))
           : none("No calls logged yet.")),
       gbattention: () => gb && card("Needs attention this week", ["Gradebook", "teacher-tools.html#gradebook"],
-        gb.attention.length ? h("ul", { class: "th-list" }, gb.attention.slice(0, 10).map(a => h("li", null, h("strong", null, a.name),
+        gb.attention.length ? h("ul", { class: "th-list" }, gb.attention.slice(0, 10).map(a => h("li", null, h("strong", null, listName(a.name)),
           h("span", { class: "th-tags" }, a.flags.map(f => h("span", { class: "th-tag", style: { "--c": f.color } }, `${f.cat}: ${f.v}`))))))
-          : none(gb.averages.length ? "Nobody is below the line this week. 👏" : "No grades entered this week yet.")),
+          : none(gb.averages.length ? "Nobody is below the line this week." : "No grades entered this week yet.")),
       gbmissing: () => gb && card("Grades still to enter", ["Enter grades", "teacher-tools.html#gradebook"],
         gb.missing.length ? h("div", { class: "th-tags" }, gb.missing.map(m => h("span", { class: "th-tag", style: { "--c": m.color } }, `${m.name} · ${m.when}`)))
           : none("All caught up! ✓")),
@@ -160,8 +160,8 @@
         gb.averages.length ? h("div", { class: "th-avgs" }, gb.averages.map(a => h("div", { class: "th-avg " + a.tone, style: { "--c": a.color } },
           h("small", null, a.name), h("strong", null, a.avg + (a.low ? "" : a.max ? ` / ${a.max}` : "")), a.low ? h("small", null, "avg incidents") : null)))
           : none("No grades entered this week yet.")),
-      gbstars: () => gb && card("⭐ Top students this week", ["Gradebook", "teacher-tools.html#gradebook"],
-        gb.stars.length ? h("ol", { class: "th-list th-ol" }, gb.stars.map(s => h("li", null, h("strong", null, s.name), h("span", null, Math.round(s.p) + "%"))))
+      gbstars: () => gb && card("Top students this week", ["Gradebook", "teacher-tools.html#gradebook"],
+        gb.stars.length ? h("ol", { class: "th-list th-ol" }, gb.stars.map(s => h("li", null, h("strong", null, listName(s.name)), h("span", null, Math.round(s.p) + "%"))))
           : none(`Nobody at ${gb.good}% or above yet this week.`)),
       support: () => {
         const s = read("teacher_support_v1", null);
@@ -172,7 +172,7 @@
       },
       absent: () => {
         const a = absentList();
-        return card("Absent today", ["Classroom Tools", "classroom.html"], a.length ? h("div", { class: "th-tags" }, a.map(n => h("span", { class: "th-tag" }, n))) : none("Nobody marked absent."));
+        return card("Absent today", ["Classroom Tools", "classroom.html"], a.length ? h("div", { class: "th-tags" }, a.map(n => h("span", { class: "th-tag" }, listName(n)))) : none("Nobody marked absent."));
       },
       reminders: () => {
         const ta = h("textarea", { class: "th-notes", rows: "4", placeholder: "Type reminders here… (saved on this device only)" });
@@ -247,7 +247,7 @@
     container.appendChild(h("div", { class: "card" },
       h("h2", { class: "section-title" }, "Teacher Area Sections"),
       h("p", { class: "help" }, "Choose how each section opens. “Tool bar” shows the tools across the top and opens the last one you used. “Buttons” or “List” opens a page of choices; press one to go to that tool, and use ‹ Back to return to the choices. Saved to your website, so it's the same on every device you sign in on."),
-      secRows, secMsg));
+      secRows, window.toolDescSetting ? toolDescSetting() : null, secMsg));
 
     container.appendChild(h("div", { class: "card" },
       h("h2", { class: "section-title" }, "Birthdays, Parents & Student Info"),

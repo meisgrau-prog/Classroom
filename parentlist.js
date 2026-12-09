@@ -128,7 +128,7 @@ service cloud.firestore {
     return h("div", { class: "card" },
       h("h2", { class: "section-title" }, "Sign in to see your parents"),
       h("p", { class: "help" }, "Use your own teacher account in the class's Firebase project — not a parent profile. The first time, use “Create my teacher account” (your email gets a confirmation link)."),
-      h("p", { class: "help plist-tip" }, "💡 Give this account the ", h("b", null, "same email as your contact email"), " and the ", h("b", null, "same password as your Teacher Area password"), ". Then signing in to the Teacher Area signs you in here too, on every computer and phone — no second sign-in."),
+      h("p", { class: "help plist-tip" }, "Give this account the ", h("b", null, "same email as your contact email"), " and the ", h("b", null, "same password as your Teacher Area password"), ". Then signing in to the Teacher Area signs you in here too, on every computer and phone — no second sign-in."),
       h("div", { class: "two" }, h("div", { class: "field" }, h("label", null, "Your email"), email), h("div", { class: "field" }, h("label", null, "Password"), pw)),
       h("div", { class: "actions" },
         h("button", { type: "button", class: "button", onclick: () => go(false) }, "Sign in"),
@@ -206,7 +206,7 @@ service cloud.firestore {
       rows.forEach(p => {
         const [label, cls] = status(p);
         tbody.appendChild(h("tr", { class: p.blocked ? "is-blocked" : "" },
-          h("td", null, h("strong", null, p.name || "—"), view.notes[p.id] ? h("small", { class: "plist-note", title: view.notes[p.id] }, "📝 " + view.notes[p.id]) : null),
+          h("td", null, h("strong", null, p.name || "—"), view.notes[p.id] ? h("small", { class: "plist-note", title: view.notes[p.id] }, "" + view.notes[p.id]) : null),
           h("td", null, p.child || "—"),
           h("td", null, h("a", { href: "mailto:" + p.email }, p.email || "—")),
           h("td", null, h("span", { class: "plist-status " + cls }, label), p.lastSeen ? h("small", null, ago(p.lastSeen)) : null),

@@ -43,7 +43,7 @@
       h("p", { class: "help", style: { margin: 0 } }, "Everything about one student — information, grades, parent contacts and support — in one place.")));
     if (!names.length) { root.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "Add your class list first (Teacher Tools → Student Info, or Classroom Tools → Students)."))); return; }
     const i = names.indexOf(current);
-    const sel = h("select", { class: "pl-select spf-select", "aria-label": "Student", onchange: e => pick(e.target.value) }, names.map(n => h("option", { value: n, selected: n === current ? true : null }, n)));
+    const sel = h("select", { class: "pl-select spf-select", "aria-label": "Student", onchange: e => pick(e.target.value) }, names.map(n => h("option", { value: n, selected: n === current ? true : null }, listName(n))));
     const fromIn = h("input", { type: "date", class: "pl-dt", value: from, onchange: e => { from = e.target.value || "2000-01-01"; draw(); } });
     const toIn = h("input", { type: "date", class: "pl-dt", value: to, onchange: e => { to = e.target.value || P().today(); draw(); } });
     root.appendChild(h("div", { class: "card spf-bar" },
@@ -55,7 +55,7 @@
       h("div", { class: "spf-range" }, h("span", null, "From"), fromIn, h("span", null, "to"), toIn,
         h("button", { type: "button", class: "small-btn", onclick: () => { from = P().schoolYearStart(); to = P().today(); draw(); } }, "School year"),
         h("button", { type: "button", class: "small-btn", onclick: () => { from = "2000-01-01"; to = P().today(); draw(); } }, "All")),
-      h("button", { type: "button", class: "button spf-print", onclick: () => P().dialog({ student: current, allowAll: true, from, to, title: "Student Report", sections: ["info", "grades", "attendance", "calls", "goals", "support"] }) }, "🖨 Print transcript")));
+      h("button", { type: "button", class: "button spf-print", onclick: () => P().dialog({ student: current, allowAll: true, from, to, title: "Student Report", sections: ["info", "grades", "attendance", "calls", "goals", "support"] }) }, "Print transcript")));
 
     const name = current;
     const { row, fields } = P().infoData(name);
@@ -70,11 +70,13 @@
     const fieldsTop = fields.filter(f => f.key !== "birthday").slice(0, 6);
     root.appendChild(h("div", { class: "card spf-hero" },
       h("div", { class: "spf-id" }, h("span", { class: "spf-av" }, initials(name)),
-        h("div", null, h("h2", null, name),
+        h("div", null, h("h2", null, name, (() => { const np = studentNameParts(name); return np.preferred ? h("span", { class: "si-pref" }, ` “${np.preferred}”`) : null; })()),
+          (() => { const np = studentNameParts(name); return h("p", { class: "spf-names" }, h("span", null, h("small", null, "First "), np.first || "—"), h("span", null, h("small", null, "Middle "), np.middle || "—"), h("span", null, h("small", null, "Last "), np.last || "—"), h("span", null, h("small", null, "Goes by "), np.preferred || np.first || "—"),
+            window.StudentInfo && StudentInfo.edit ? h("button", { type: "button", class: "small-btn", onclick: () => StudentInfo.edit(name, n => { current = n || ""; try { if (n) localStorage.setItem("teacher_profile_last", n); else localStorage.removeItem("teacher_profile_last"); } catch {} draw(); }) }, "✎ Edit name & info") : null); })(),
           h("div", { class: "spf-tags" },
-            row.birthday ? h("span", { class: "spf-tag" }, "🎂 " + P().pretty({ type: "date", key: "birthday" }, row.birthday)) : null,
+            row.birthday ? h("span", { class: "spf-tag" }, "Birthday " + P().pretty({ type: "date", key: "birthday" }, row.birthday)) : null,
             h("span", { class: "spf-tag " + (absent ? "red" : "green") }, absent ? "Absent today" : "Here today"),
-            (() => { const st = window.SeatingChart && SeatingChart.seatOf(name); return st ? h("span", { class: "spf-tag" }, `🪑 Desk ${st.desk} · ${st.chart}`) : null; })()))),
+            (() => { const st = window.SeatingChart && SeatingChart.seatOf(name); return st ? h("span", { class: "spf-tag" }, `Desk ${st.desk} · ${st.chart}`) : null; })()))),
       fieldsTop.length ? h("dl", { class: "spf-contact" }, fieldsTop.map(f => [h("dt", null, f.label), h("dd", null,
         f.type === "tel" ? h("a", { href: "tel:" + row[f.key].replace(/[^0-9+]/g, "") }, row[f.key]) : f.type === "email" ? h("a", { href: "mailto:" + row[f.key] }, row[f.key]) : P().pretty(f, row[f.key]))]))
         : h("p", { class: "help" }, "No contact information yet — add it in ", h("a", { href: "#", onclick: e => { e.preventDefault(); goTool("info"); } }, "Student Info"), ".")));

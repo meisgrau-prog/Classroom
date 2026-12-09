@@ -184,7 +184,7 @@
   }
   function setDirty(v) {
     dirty = v;
-    if (saveBtn) { saveBtn.textContent = v ? "💾 Save set •" : "💾 Saved"; saveBtn.classList.toggle("qp-unsaved", v); }
+    if (saveBtn) { saveBtn.textContent = v ? "Save set •" : "Saved"; saveBtn.classList.toggle("qp-unsaved", v); }
   }
   const okToLeave = () => !dirty || confirm("This set has changes that aren't saved. Leave without saving?");
   function startNew(name) {
@@ -228,15 +228,15 @@
         h("button", { type: "button", class: "small-btn", onclick: () => { if (okToLeave()) startNew(); } }, "＋ New set"),
         draft ? h("button", { type: "button", class: "small-btn danger", onclick: delSet }, "Delete set") : null,
         draft ? h("button", { type: "button", class: "small-btn", onclick: () => download(safeName(draft.name) + ".json", new Blob([JSON.stringify({ type: "quiz-presenter-set", version: 1, set: draft }, null, 1)], { type: "application/json" })) }, "⬇ Download as file") : null,
-        h("button", { type: "button", class: "small-btn", onclick: () => { if (okToLeave()) fileIn.click(); } }, "📂 Open a file"),
-        h("button", { type: "button", class: "small-btn", onclick: () => { if (okToLeave()) xlIn.click(); } }, "📊 Upload Excel sheet"),
+        h("button", { type: "button", class: "small-btn", onclick: () => { if (okToLeave()) fileIn.click(); } }, "Open a file"),
+        h("button", { type: "button", class: "small-btn", onclick: () => { if (okToLeave()) xlIn.click(); } }, "Upload Excel sheet"),
         h("button", { type: "button", class: "small-btn", onclick: template }, "Excel template")),
       h("p", { class: "qp-xlhelp" }, "Excel: one question per row — column 1 the question, the next columns the answers. Show the right answer with a ", h("b", null, "Correct"), " column (b · a, d · 2 · ב) or put a ", h("b", null, "*"), " on it (like *10). An optional ", h("b", null, "Daf / Label"), " column works too."),
       fileIn, xlIn));
     if (!draft) {
       root.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "No question sets yet."),
         h("div", { class: "qp-btns", style: "justify-content:center" }, h("button", { type: "button", class: "button", onclick: () => startNew() }, "＋ Make a question set"),
-          h("button", { type: "button", class: "small-btn", onclick: () => xlIn.click() }, "📊 Upload Excel sheet"))));
+          h("button", { type: "button", class: "small-btn", onclick: () => xlIn.click() }, "Upload Excel sheet"))));
       return;
     }
     root.appendChild(settingsCard());
@@ -282,7 +282,7 @@
         h("div", { class: "qp-field qp-wide" }, h("span", null, "Background color"), sw),
         h("label", { class: "qp-field" }, h("span", null, "Message when right"), h("input", { type: "text", value: S.right, placeholder: "Correct!", oninput: e => { S.right = e.target.value; ch(); } })),
         h("label", { class: "qp-field" }, h("span", null, "Message when wrong"), h("input", { type: "text", value: S.wrong, placeholder: "Not quite — try again", oninput: e => { S.wrong = e.target.value; ch(); } })),
-        h("label", { class: "check-line qp-check" }, h("input", { type: "checkbox", checked: S.confetti ? true : null, onchange: e => { S.confetti = e.target.checked; ch(); } }), " 🎉 Confetti when right")));
+        h("label", { class: "check-line qp-check" }, h("input", { type: "checkbox", checked: S.confetti ? true : null, onchange: e => { S.confetti = e.target.checked; ch(); } }), " Confetti when right")));
   }
   function qCard(q, i) {
     const n = draft.questions.length;
@@ -410,7 +410,7 @@
     const revBtn = (cls) => h("button", { type: "button", class: cls, onclick: () => {
       if (s.done || s.revealed || s.wrong.length || s.got.length) { resetQ(idx); paint(); }
       else { s.revealed = true; paint(); msg("The answer: " + q.correct.map(i => LET[i]).join(", "), "part"); }
-    } }, s.done || s.revealed || s.wrong.length || s.got.length ? "↺ Try again" : "👁 Reveal answer");
+    } }, s.done || s.revealed || s.wrong.length || s.got.length ? "↺ Try again" : "Reveal answer");
     const bar = h("div", { class: "qp-nav" },
       h("button", { type: "button", class: "qp-nbtn", disabled: idx === 0 ? true : null, onclick: () => go(idx - 1) }, "‹ Back"),
       revBtn("qp-nbtn qp-rev"),

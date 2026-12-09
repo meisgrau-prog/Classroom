@@ -59,7 +59,7 @@
   function setStudents(names) {
     let absent = [];
     try { const s = JSON.parse(localStorage.getItem(STUDENTS) || "null"); if (s && Array.isArray(s.absent)) absent = s.absent.filter(n => names.includes(n)); } catch {}
-    try { localStorage.setItem(STUDENTS, JSON.stringify({ names, absent })); } catch {}
+    try { localStorage.setItem(STUDENTS, JSON.stringify({ names: sortStudents(names), absent })); } catch {}
   }
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -206,7 +206,7 @@
       form.appendChild(head);
       if (!opts.student && (!base.student || editing)) {
         const sel = h("select", { class: "pl-select", onchange: e => { st.student = e.target.value; draw(); } },
-          h("option", { value: "" }, "Choose a student…"), students().map(n => h("option", { value: n, selected: n === st.student ? true : null }, n)));
+          h("option", { value: "" }, "Choose a student…"), students().map(n => h("option", { value: n, selected: n === st.student ? true : null }, listName(n))));
         form.appendChild(students().length > 6 ? h("div", { class: "pl-pickrow" }, sel, selectSearch(sel)) : sel);
       }
       if (METHODS_().length) { form.appendChild(h("p", { class: "pl-label" }, "How did you reach them?")); form.appendChild(seg(METHODS_(), () => st.method, v => st.method = v, true)); }
@@ -356,13 +356,13 @@
     const top = h("div", { class: "pl-top" });
     const dueBox = h("div", { class: "card pl-box" }, h("h3", null, "Due for a call ", h("span", { class: "pl-count" }, String(dueNames.length))),
       h("p", { class: "help" }, `No contact in ${wk(S.settings.dueWeeks)}.`));
-    if (!dueNames.length) dueBox.appendChild(h("p", { class: "pl-none" }, "Everyone has been contacted recently. 👏"));
+    if (!dueNames.length) dueBox.appendChild(h("p", { class: "pl-none" }, "Everyone has been contacted recently."));
     else {
       const dueUl = h("ul", { class: "stu-mini" + (dueAll ? " all" : "") });
       if (dueNames.length > 6) dueBox.appendChild(listSearch("pl-due", dueUl, "li", { name: ".stu-mini-name", onFilter: on => { dueUl.classList.toggle("searching", on); if (moreBtn) moreBtn.style.display = on ? "none" : ""; } }));
       dueBox.appendChild(dueUl);
       dueUl.append(...dueNames.map((n, i) => { const l = lastContact(n);
-      return h("li", { class: i >= 8 ? "mini-extra" : null, onclick: () => openForm({ student: n }) }, h("span", { class: "stu-av grey" }, initials(n)), h("span", { class: "stu-mini-name" }, n),
+      return h("li", { class: i >= 8 ? "mini-extra" : null, onclick: () => openForm({ student: n }) }, h("span", { class: "stu-av grey" }, initials(n)), h("span", { class: "stu-mini-name" }, listName(n)),
         h("small", null, l ? ago(dayDiff(l.ts, today)) : "Never"), h("button", { type: "button", class: "small-btn", onclick: e => { e.stopPropagation(); openForm({ student: n }); } }, "Log")); }));
     }
     var moreBtn = dueNames.length > 8 ? h("button", { type: "button", class: "small-btn stu-mini-more", "aria-expanded": dueAll ? "true" : "false", onclick: () => { dueAll = !dueAll; drawLog(); } },
@@ -392,14 +392,14 @@
       tbody.innerHTML = "";
       const t = listView.q.trim().toLowerCase();
       let list = rows.filter(r => (!t || r.n.toLowerCase().includes(t)) && (listView.filter === "due" ? r.tone === "grey" : listView.filter === "fu" ? !!r.fu : true));
-      if (listView.sort === "az") list.sort((a, b) => a.n.localeCompare(b.n));
+      if (listView.sort === "az") list.sort((a, b) => listName(a.n).localeCompare(listName(b.n)));
       if (listView.sort === "longest") list.sort((a, b) => (b.d == null ? 1e9 : b.d) - (a.d == null ? 1e9 : a.d));
       if (listView.sort === "recent") list.sort((a, b) => (a.d == null ? 1e9 : a.d) - (b.d == null ? 1e9 : b.d));
       list.forEach(r => {
         const status = r.tone === "green" ? "Recent" : r.tone === "gold" ? "Due soon" : r.l ? "Due" : "Never called";
         tbody.appendChild(h("tr", { class: "stu-row", tabindex: "0", onclick: () => openForm({ student: r.n }), onkeydown: e => { if (e.key === "Enter") openForm({ student: r.n }); } },
           h("td", null, h("div", { class: "stu-cell" }, h("span", { class: "stu-av " + r.tone }, initials(r.n)),
-            h("div", null, h("strong", null, r.n), r.fu ? h("small", { class: "stu-fu" + (r.fu.followUp.due && r.fu.followUp.due <= today ? " due" : "") }, "Follow-up " + (r.fu.followUp.due ? (r.fu.followUp.due <= today ? "due " : "") + fmtShort(r.fu.followUp.due) : "open")) : null))),
+            h("div", null, h("strong", null, listName(r.n)), r.fu ? h("small", { class: "stu-fu" + (r.fu.followUp.due && r.fu.followUp.due <= today ? " due" : "") }, "Follow-up " + (r.fu.followUp.due ? (r.fu.followUp.due <= today ? "due " : "") + fmtShort(r.fu.followUp.due) : "open")) : null))),
           h("td", null, r.l ? [h("span", null, fmtShort(r.l.ts.slice(0, 10)) + (r.l.ts.slice(0, 4) !== today.slice(0, 4) ? ", " + r.l.ts.slice(0, 4) : "")), h("small", null, ago(r.d))] : h("span", { class: "stu-none" }, "—")),
           h("td", { class: "stu-how" }, r.l ? [h("span", null, r.l.method || r.l.result || "—"), r.l.method ? h("small", null, r.l.result) : null] : h("span", { class: "stu-none" }, "—")),
           h("td", { class: "stu-num" }, String(r.calls)),
@@ -457,10 +457,10 @@
   }
   function drawHistory() {
     const p = panels.history; p.innerHTML = "";
-    const allNames = [...new Set([...students(), ...S.calls.map(c => c.student)])];
+    const allNames = sortStudents([...new Set([...students(), ...S.calls.map(c => c.student)])]);
     const bar = h("div", { class: "card pl-bar" },
       (() => { const sel = h("select", { class: "pl-select", onchange: e => { histF.student = e.target.value; drawHistory(); } },
-        h("option", { value: "" }, "All students"), allNames.map(n => h("option", { value: n, selected: histF.student === n ? true : null }, n)));
+        h("option", { value: "" }, "All students"), allNames.map(n => h("option", { value: n, selected: histF.student === n ? true : null }, listName(n))));
         return h("label", null, "Student ", sel, allNames.length > 6 ? selectSearch(sel) : null); })(),
       h("label", null, "Type ", h("select", { class: "pl-select", onchange: e => { histF.type = e.target.value; drawHistory(); } },
         h("option", { value: "" }, "All types"), CATS().map(c => h("option", { value: c.key, selected: histF.type === c.key ? true : null }, c.label)))),

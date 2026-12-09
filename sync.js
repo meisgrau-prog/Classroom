@@ -142,12 +142,12 @@
   const box = (K, p) => ({ salt: K[p + "_salt"], iv: K[p + "_iv"], ct: K[p + "_ct"], iter: K[p + "_iter"] });
 
   /* ---------- store upload / download ---------- */
-  async function putStore(raw, key, text, updated) {
+  async function putStore(raw, key, text, updated, extra) {
     const e = await encryptStr(raw, text == null ? "" : text);
     const parts = []; for (let i = 0; i < e.ct.length; i += PART) parts.push(e.ct.slice(i, i + PART));
     if (!parts.length) parts.push("");
     for (let i = 1; i < parts.length; i++) { const r = await db("PATCH", `sync/${key}~${i}`, F({ ct: parts[i] })); if (!r.ok) throw problem(r); }
-    const r = await db("PATCH", "sync/" + key, F({ iv: e.iv, ct: parts[0], parts: parts.length, gz: e.gz, empty: text == null, updated, device: deviceName() }));
+    const r = await db("PATCH", "sync/" + key, F(Object.assign({ iv: e.iv, ct: parts[0], parts: parts.length, gz: e.gz, empty: text == null, updated, device: deviceName() }, extra || {})));
     if (!r.ok) throw problem(r);
   }
   async function readStore(raw, doc, all) {
@@ -358,7 +358,7 @@
         } catch (e) { msg.className = "status err"; msg.textContent = e.message; }
       };
       card.append(h("p", null, "Step 1: sign in with your ", h("b", null, "teacher account"), " in the class Firebase project (the same one used on the Parents tab)."),
-        h("p", { class: "help" }, "💡 If this account uses your contact email and the same password as your Teacher Area, signing in to the Teacher Area signs you in here automatically on every device."),
+        h("p", { class: "help" }, "If this account uses your contact email and the same password as your Teacher Area, signing in to the Teacher Area signs you in here automatically on every device."),
         h("div", { class: "two" }, h("div", { class: "field" }, h("label", null, "Your email"), email), h("div", { class: "field" }, h("label", null, "Password"), pw)),
         h("div", { class: "actions" }, h("button", { type: "button", class: "button", onclick: () => go(false) }, "Sign in"), h("button", { type: "button", class: "button secondary", onclick: () => go(true) }, "Create my teacher account")), msg);
       return;
@@ -487,5 +487,14 @@
     addPasswordToggles(card);
   }
 
-  window.TeacherSync = { settingsCard: el => { root = el; draw(); }, syncNow, status, _t: { newRecovery, normRec, hash, encryptStr, decryptStr, lock, unlock } };
+  // End-of-year class archives, kept with Sync: encrypted on this device with the Sync key before upload, like everything else.
+  const needKey = () => { const raw = deviceKey(); if (!raw) throw new Error(status() === "locked" ? "Unlock Sync with your passphrase first (Settings → Sync)." : "Turn on Sync first (Settings → Sync) to keep archives on the site."); return raw; };
+  const archives = {
+    available: () => status() === "on",
+    async list() { needKey(); const all = await listAll(); return Object.values(all).filter(d => /^archive_\d+$/.test(d.id)).map(d => ({ id: d.id, title: d.title || "Class archive", updated: +d.updated, device: d.device || "" })).sort((a, b) => b.updated - a.updated); },
+    async save(title, text) { const raw = needKey(); const now = Date.now(); await putStore(raw, "archive_" + now, text, now, { title: String(title || "Class archive").slice(0, 120) }); return "archive_" + now; },
+    async load(id) { const raw = needKey(); const all = await listAll(); if (!all[id]) throw new Error("That archive isn't there anymore."); return readStore(raw, all[id], all); },
+    async remove(id) { needKey(); const all = await listAll(); for (const k of Object.keys(all)) if (k === id || k.startsWith(id + "~")) await db("DELETE", "sync/" + k); }
+  };
+  window.TeacherSync = { settingsCard: el => { root = el; draw(); }, syncNow, status, archives, _t: { newRecovery, normRec, hash, encryptStr, decryptStr, lock, unlock } };
 })();

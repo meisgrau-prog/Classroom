@@ -5,7 +5,7 @@
    ============================================================ */
 (function () {
   const TEACHER = [
-    ["master", "Master View", "MasterView", ["transcript.js", "behavior.js", "master.js"]],
+    ["master", "Student Dashboard", "MasterView", ["transcript.js", "behavior.js", "master.js"]],
     ["profile", "Student Profile", "StudentProfile", ["transcript.js", "profile.js"]],
     ["phonelog", "Phone Log", "PhoneLog", ["phonelog.js"]],
     ["gradebook", "Gradebook", "Gradebook", ["gradebook.js"]],
@@ -19,7 +19,7 @@
     ["attendance", "Attendance", "Attendance", ["attendance.js"]],
     ["seating", "Seating Chart", "SeatingChart", []]
   ];
-  const CLASSROOM = [["students", "Students"], ["groups", "Group Maker"], ["number", "Random Number"], ["picker", "Random Student"], ["raffle", "Raffle"], ["prizes", "Prize Boxes"], ["timer", "Timer"]];
+  const CLASSROOM = [["students", "Students"], ["notes", "Notes & Incidents"], ["groups", "Group Maker"], ["number", "Random Number"], ["picker", "Random Student"], ["raffle", "Raffle"], ["prizes", "Prize Boxes"], ["timer", "Timer"], ["dreidel", "Dreidel"]];
   const CLASS_LIST = ["classroom_students_v1"];
   const RECORDS = ["teacher_seating_v1", "teacher_attendance_v1", "teacher_phone_log_v1", "teacher_gradebook_v1", "teacher_student_info_v1", "teacher_support_v1", "teacher_behavior_v1", "classroom_raffle_v1", "teacher_prizes_v1", "teacher_reports_v1", "teacher_bubbles_v1", "teacher_presenter_v1"];
 
@@ -116,6 +116,11 @@
     if (kind === "teacher") {
       const cls = [...doc.querySelectorAll("script")].find(s => s.textContent.startsWith("/* classroom.js */"));
       const t = doc.createElement("script"); t.textContent = "/* timer.js */\n" + safe(await get("timer.js")); cls.before(t);
+    }
+    // Classroom Tools' Dreidel game, inside the file
+    const clsScript = [...doc.querySelectorAll("script")].find(s => s.textContent.startsWith("/* classroom.js */"));
+    if (clsScript && (!one || key === "dreidel")) {
+      try { const t = doc.createElement("script"); t.textContent = "window.DREIDEL_HTML = " + JSON.stringify(await get("Dreidel-Game.html")).replace(/</g, "\\u003c") + ";"; clsScript.before(t); } catch (e) {}
     }
     // PDF Tools: the PDF libraries, inside the file
     if (kind === "teacher" && (!one || key === "pdfjoin" || key === "bubbles")) {

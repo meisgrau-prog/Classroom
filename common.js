@@ -890,6 +890,106 @@ function showLoadError(container) {
   container.appendChild(c);
 }
 
+/* ---------- Student names: last-name order, name parts, renaming ----------
+   The class list ("classroom_students_v1") is always kept in ABC order by last name.
+   Name parts (first / middle / last / preferred) live in Student Info; without them the
+   last word of the name is the last name. */
+function studentNameParts(n) {
+  let r = null;
+  try { const s = JSON.parse(localStorage.getItem("teacher_student_info_v1") || "null"); r = s && s.rows && s.rows[n]; } catch {}
+  const w = String(n || "").trim().split(/\s+/);
+  return { first: (r && r.first) || w[0] || "", middle: (r && r.middle) || (w.length > 2 ? w.slice(1, -1).join(" ") : ""),
+    last: (r && r.last) || (w.length > 1 ? w[w.length - 1] : ""), preferred: (r && r.preferred) || "" };
+}
+function sortStudents(list) {
+  const key = {}; list.forEach(n => { const p = studentNameParts(n); key[n] = [p.last || p.first, p.first]; });
+  const c = (a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: "base" });
+  return [...list].sort((a, b) => c(key[a][0], key[b][0]) || c(key[a][1], key[b][1]) || c(a, b));
+}
+// Setting (Settings → Teacher Area Sections): hide the short descriptions under tool names everywhere.
+(function () {
+  const KEY = "teacher_sections_v1";
+  const isOn = () => { try { return !(JSON.parse(localStorage.getItem(KEY) || "{}") || {}).hideDesc; } catch { return true; } };
+  const apply = () => document.documentElement.classList.toggle("hide-tool-desc", !isOn());
+  apply();
+  window.addEventListener("storage", e => { if (e.key === KEY) apply(); });
+  // a ready-made checkbox row for the Settings pages
+  window.toolDescSetting = function () {
+    const box = document.createElement("input"); box.type = "checkbox"; box.checked = isOn();
+    box.addEventListener("change", () => {
+      let s = {}; try { s = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch {}
+      if (box.checked) delete s.hideDesc; else s.hideDesc = true;
+      try { localStorage.setItem(KEY, JSON.stringify(s)); } catch {}
+      apply();
+    });
+    const row = document.createElement("label"); row.className = "desc-set";
+    const txt = document.createElement("span"); txt.innerHTML = "<strong>Show short descriptions under tool names</strong><small>Turn off for a cleaner look — just the tool names, everywhere on the site.</small>";
+    row.append(box, txt); return row;
+  };
+})();
+// How a student's name is shown in lists: "Last, First" (lists are in ABC order by last name). The saved name itself never changes.
+function listName(n) {
+  const p = studentNameParts(n);
+  return p.last && p.first ? `${p.last}, ${p.first}` : String(n || "");
+}
+function sortClassList() {
+  try {
+    const s = JSON.parse(localStorage.getItem("classroom_students_v1") || "null");
+    if (!s || !Array.isArray(s.names)) return;
+    const t = sortStudents(s.names);
+    if (JSON.stringify(t) !== JSON.stringify(s.names)) { s.names = t; localStorage.setItem("classroom_students_v1", JSON.stringify(s)); }
+  } catch {}
+}
+sortClassList();
+// Whatever tool saves the class list, it is saved in ABC order (by last name).
+(function () {
+  try {
+    const orig = Storage.prototype.setItem;
+    if (orig.__abc) return;
+    const wrapped = function (k, v) {
+      if (k === "classroom_students_v1" && this === window.localStorage) {
+        try { const s = JSON.parse(v); if (s && Array.isArray(s.names)) { s.names = sortStudents(s.names); v = JSON.stringify(s); } } catch {}
+      }
+      return orig.call(this, k, v);
+    };
+    wrapped.__abc = true; Storage.prototype.setItem = wrapped;
+  } catch {}
+})();
+// Remove a student from every tool's saved data on this device: the class list, attendance, grades, notes, calls,
+// support, seating (their desk becomes empty), bubble-sheet results, raffle, student info…
+function deleteStudentEverywhere(name) {
+  if (!name) return 0;
+  const same = x => typeof x === "string" && x.trim().toLowerCase() === String(name).trim().toLowerCase();
+  const fix = v => {
+    if (Array.isArray(v)) return v.filter(x => !same(x) && !(x && typeof x === "object" && !Array.isArray(x) && same(x.student))).map(fix);
+    if (v && typeof v === "object") { const o = {}; Object.keys(v).forEach(k => { if (same(k) || same(v[k])) return; o[k] = fix(v[k]); }); return o; }
+    return v;
+  };
+  let n = 0;
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!/^(teacher_|classroom_)/.test(k) || /prefs|sections|session|unlocked|portal|undo/.test(k)) continue;
+    try { const v = JSON.parse(localStorage.getItem(k)); if (v && typeof v === "object") { const s = JSON.stringify(fix(v)); if (s !== JSON.stringify(v)) { localStorage.setItem(k, s); n++; } } } catch {}
+  }
+  return n;
+}
+// Change a student's name in every tool's saved data on this device (grades, calls, notes, attendance…).
+function renameStudentEverywhere(from, to) {
+  if (!from || !to || from === to) return;
+  const fix = v => {
+    if (typeof v === "string") return v === from ? to : v;
+    if (Array.isArray(v)) return v.map(fix);
+    if (v && typeof v === "object") { const o = {}; Object.keys(v).forEach(k => { o[k === from ? to : k] = fix(v[k]); }); return o; }
+    return v;
+  };
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!/^(teacher_|classroom_)/.test(k) || /prefs|sections|session|unlocked|portal/.test(k)) continue;
+    try { const v = JSON.parse(localStorage.getItem(k)); if (v && typeof v === "object") { const nv = fix(v); const s = JSON.stringify(nv); if (s !== JSON.stringify(v)) localStorage.setItem(k, s); } } catch {}
+  }
+  sortClassList();
+}
+
 /* ---------- Search box for any list of students ----------
    listSearch(key, scope, rowSel, opts) → a search box. Rows (rowSel, inside scope) whose name
    doesn't match are hidden. The words typed are kept (by key) when the list is redrawn.
@@ -898,7 +998,7 @@ const LIST_SEARCH_Q = {};
 function listSearch(key, scope, rowSel, opts = {}) {
   const box = document.createElement("div"); box.className = "list-search" + (opts.cls ? " " + opts.cls : "");
   const inp = document.createElement("input");
-  inp.type = "search"; inp.className = "si-search"; inp.placeholder = opts.placeholder || "🔍 Search students…";
+  inp.type = "search"; inp.className = "si-search"; inp.placeholder = opts.placeholder || "Search students…";
   inp.setAttribute("aria-label", opts.label || "Search students"); inp.value = LIST_SEARCH_Q[key] || "";
   const none = document.createElement("p"); none.className = "list-search-none hidden";
   box.append(inp, none);
@@ -936,18 +1036,21 @@ function selectSearch(sel, opts = {}) {
   const dl = document.createElement("datalist"); dl.id = id;
   const inp = document.createElement("input");
   inp.type = "search"; inp.className = "si-search select-search"; inp.setAttribute("list", id);
-  inp.placeholder = opts.placeholder || "🔍 Find a student…"; inp.setAttribute("aria-label", opts.label || "Find a student"); inp.autocomplete = "off";
+  inp.placeholder = opts.placeholder || "Find a student…"; inp.setAttribute("aria-label", opts.label || "Find a student"); inp.autocomplete = "off";
   const opts0 = () => [...sel.options].filter(o => o.value && !o.disabled);
   const fill = () => { dl.innerHTML = ""; opts0().forEach(o => { const x = document.createElement("option"); x.value = o.textContent.trim(); dl.appendChild(x); }); };
   fill();
   const go = () => {
     const v = inp.value.trim().toLowerCase(); if (!v) return false;
     const list = opts0();
-    const hit = list.find(o => o.textContent.trim().toLowerCase() === v) || (list.filter(o => o.textContent.toLowerCase().includes(v)).length === 1 ? list.find(o => o.textContent.toLowerCase().includes(v)) : null);
+    const words = v.replace(/,/g, " ").split(/\s+/).filter(Boolean), key = o => (o.textContent + " " + o.value).toLowerCase();
+    const exact = list.find(o => o.textContent.trim().toLowerCase() === v || o.value.trim().toLowerCase() === v);
+    const some = list.filter(o => words.every(w => key(o).includes(w)));
+    const hit = exact || (some.length === 1 ? some[0] : null);
     if (!hit) return false;
     sel.value = hit.value; sel.dispatchEvent(new Event("change", { bubbles: true })); inp.value = ""; return true;
   };
-  inp.addEventListener("input", () => { if (opts0().some(o => o.textContent.trim().toLowerCase() === inp.value.trim().toLowerCase())) go(); });
+  inp.addEventListener("input", () => { const v = inp.value.trim().toLowerCase(); if (opts0().some(o => o.textContent.trim().toLowerCase() === v || o.value.trim().toLowerCase() === v)) go(); });
   inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (!go()) { inp.classList.add("ss-miss"); setTimeout(() => inp.classList.remove("ss-miss"), 700); } } });
   inp.addEventListener("focus", fill);
   const wrap = document.createElement("span"); wrap.className = "select-search-wrap"; wrap.append(inp, dl);

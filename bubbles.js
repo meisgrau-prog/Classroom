@@ -415,7 +415,7 @@
       h("div", { class: "bs-row" },
         h("label", { class: "bs-field bs-grow" }, h("span", null, t.multiOK ? "Or type the whole key, then press Enter (- skips one; (BD) means B and D are both right)" : "Or type the whole key, then press Enter (use - to skip one)"), typed),
         h("button", { type: "button", class: "small-btn", onclick: applyTyped }, "Use typed key"),
-        h("button", { type: "button", class: "small-btn", onclick: () => keyScan.click() }, "📷 Read key from a filled sheet"), keyScan,
+        h("button", { type: "button", class: "small-btn", onclick: () => keyScan.click() }, "Read key from a filled sheet"), keyScan,
         filledN ? h("button", { type: "button", class: "small-btn danger", onclick: () => { if (confirm("Clear the whole answer key?")) { t.key = []; save(); draw(); } } }, "Clear key") : null),
       grid,
       h("div", { class: "bs-row bs-next" }, h("button", { type: "button", class: "button", onclick: () => { view = "print"; draw(); } }, "Next: print the sheets →"))));
@@ -426,7 +426,7 @@
     const names = classList();
     let mode = names.length ? "named" : "blank";
     const copies = h("input", { type: "number", min: "1", max: "200", value: String(Math.max(1, names.length || 25)), inputmode: "numeric" });
-    const pickBox = h("div", { class: "bs-pick" }, names.map((n, i) => h("label", null, h("input", { type: "checkbox", checked: true, value: n }), ` ${i + 1}. ${n}`)));
+    const pickBox = h("div", { class: "bs-pick" }, names.map((n, i) => h("label", null, h("input", { type: "checkbox", checked: true, value: n }), ` ${i + 1}. ${listName(n)}`)));
     const modeRow = h("div", { class: "bs-seg", role: "group" },
       [["named", "One per student (name & number printed)"], ["blank", "Blank sheets"], ["key", "Answer key sheet"]].map(([k, l]) => h("button", { type: "button", "aria-pressed": mode === k ? "true" : "false", disabled: k === "named" && !names.length ? true : null, onclick: () => { mode = k; modeRow.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.textContent === l ? "true" : "false")); opts(); preview(); } }, l)));
     const optsEl = h("div");
@@ -466,7 +466,7 @@
       h("div", { class: "card" },
                 h("p", { class: "bs-label" }, "What to print"), modeRow, optsEl,
         h("p", { class: "bs-help" }, "Prints on Letter paper (8½ × 11). Print at 100% (actual size) if you can. Don't staple over the black corner squares."),
-        h("div", { class: "bs-row" }, h("button", { type: "button", class: "button", onclick: doPrint }, "🖨 Print"), h("button", { type: "button", class: "small-btn", onclick: () => { view = "scan"; draw(); } }, "Next: scan →"))),
+        h("div", { class: "bs-row" }, h("button", { type: "button", class: "button", onclick: doPrint }, "Print"), h("button", { type: "button", class: "small-btn", onclick: () => { view = "scan"; draw(); } }, "Next: scan →"))),
       h("div", { class: "card bs-pvcard" }, h("p", { class: "bs-label" }, "Preview"), pv)));
   }
 
@@ -509,7 +509,7 @@
     body.appendChild(h("div", { class: "card" },
       !keyN ? h("p", { class: "bs-warn" }, "No answer key yet — sheets will be read now and marked once you add the key.") : null,
       drop, input, cam,
-      h("div", { class: "bs-row" }, h("button", { type: "button", class: "small-btn", onclick: () => cam.click() }, "📷 Take a photo"),
+      h("div", { class: "bs-row" }, h("button", { type: "button", class: "small-btn", onclick: () => cam.click() }, "Take a photo"),
         h("button", { type: "button", class: "small-btn", onclick: () => { view = "results"; draw(); } }, `See results (${t.scans.length}) →`)),
       h("p", { class: "bs-help" }, "Tips: scan in black & white or grayscale, or take a photo straight on in good light with the whole sheet showing. Each student's newest sheet replaces an older one."),
       log));
@@ -518,14 +518,14 @@
   /* ----- 4. results ----- */
   function drawResults(t) {
     if (!t.scans.length) { body.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "No sheets marked yet."), h("button", { type: "button", class: "button", onclick: () => { view = "scan"; draw(); } }, "Scan sheets"))); return; }
-    const rows = t.scans.map(s => ({ s, sc: score(t, s) })).sort((a, b) => (a.s.student || "~").localeCompare(b.s.student || "~"));
+    const rows = t.scans.map(s => ({ s, sc: score(t, s) })).sort((a, b) => (a.s.student ? listName(a.s.student) : "~").localeCompare(b.s.student ? listName(b.s.student) : "~"));
     const pcts = rows.map(r => r.sc.pct).filter(p => p != null);
     const avg = pcts.length ? Math.round(pcts.reduce((a, b) => a + b, 0) / pcts.length * 10) / 10 : null;
     const toCheck = rows.filter(r => r.s.unsure.length || r.s.idUnsure).length;
     body.appendChild(h("div", { class: "bs-stats" },
       [["Sheets", rows.length], ["Average", avg == null ? "—" : avg + "%"], ["Highest", pcts.length ? Math.max(...pcts) + "%" : "—"], ["Lowest", pcts.length ? Math.min(...pcts) + "%" : "—"], ["To check", toCheck]].map(([l, v]) => h("div", { class: "card bs-stat" }, h("b", null, String(v)), h("span", null, l)))));
     const tb = h("tbody", null, rows.map(({ s, sc }) => h("tr", { class: "bs-res-row" + (s.unsure.length || s.idUnsure ? " check" : "") },
-      h("td", null, s.student || h("em", null, "Unknown" + (s.number ? ` (#${s.number})` : ""))),
+      h("td", null, s.student ? listName(s.student) : h("em", null, "Unknown" + (s.number ? ` (#${s.number})` : ""))),
       h("td", { class: "num" }, sc.pct == null ? "—" : `${sc.got}/${sc.total}`),
       h("td", { class: "num" }, sc.pct == null ? "—" : sc.pct + "%"),
       h("td", null, [s.idUnsure ? "who?" : "", s.unsure.length ? `${s.unsure.length} to check` : ""].filter(Boolean).join(" · ") || "✓"),
@@ -536,7 +536,7 @@
     const card = h("div", { class: "card" }, h("div", { class: "bs-row" },
       h("button", { type: "button", class: "button", onclick: () => toGradebook(t) }, "Send to Gradebook"),
       h("button", { type: "button", class: "small-btn", onclick: () => csv(t) }, "⬇ Download (Excel / CSV)"),
-      h("button", { type: "button", class: "small-btn", onclick: () => printResults(t) }, "🖨 Print results"),
+      h("button", { type: "button", class: "small-btn", onclick: () => printResults(t) }, "Print results"),
       h("button", { type: "button", class: "small-btn", onclick: () => { view = "scan"; draw(); } }, "Scan more")), scroll);
     body.appendChild(card);
     if (typeof listSearch === "function" && rows.length > 6) { try { scroll.before(listSearch("bubbles", tb, "tr", { name: "td" })); } catch {} }
@@ -628,7 +628,7 @@
     const onKey = e => { if (e.key === "Escape") close(); };
     document.addEventListener("keydown", onKey);
     const ros = roster(t), names = [...new Set(ros.concat(classList()))];
-    const who = h("select", { onchange: e => { s.student = e.target.value; s.idUnsure = !s.student; save(); paint(); } }, h("option", { value: "" }, "— choose the student —"), names.map(n => h("option", { value: n, selected: n === s.student ? true : null }, n)));
+    const who = h("select", { onchange: e => { s.student = e.target.value; s.idUnsure = !s.student; save(); paint(); } }, h("option", { value: "" }, "— choose the student —"), names.map(n => h("option", { value: n, selected: n === s.student ? true : null }, listName(n))));
     const scoreEl = h("strong");
     const qs = h("div", { class: "bs-keygrid bs-revgrid" });
     const cv = pic ? h("canvas", { class: "bs-revpic", width: pic.w, height: pic.h }) : null;

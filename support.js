@@ -22,10 +22,10 @@
     if (!S.goals || typeof S.goals !== "object") S.goals = {};
   }
   // goals & notes for each student: { goal, how, successes, notes, updated }
-  const GOAL_FIELDS = [["goal", "🎯 Goals", "What are we working toward? e.g. Read a line of Gemara on his own · Hand in homework every day"],
-    ["how", "🧭 How we'll get there", "The steps — e.g. Daily 5-minute reading with a partner · Homework chart signed at home"],
-    ["successes", "⭐ Successes", "What's gone well — e.g. Read the whole line on Tuesday! · Homework in 4 days straight"],
-    ["notes", "📝 General notes", "Anything else to remember about this student"]];
+  const GOAL_FIELDS = [["goal", "Goals", "What are we working toward? e.g. Read a line of Gemara on his own · Hand in homework every day"],
+    ["how", "How we'll get there", "The steps — e.g. Daily 5-minute reading with a partner · Homework chart signed at home"],
+    ["successes", "Successes", "What's gone well — e.g. Read the whole line on Tuesday! · Homework in 4 days straight"],
+    ["notes", "General notes", "Anything else to remember about this student"]];
   const goalsOf = n => S.goals[n] || {};
   const hasGoals = n => GOAL_FIELDS.some(([k]) => (goalsOf(n)[k] || "").trim());
   function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch { alert("Couldn't save — this browser's storage may be full. Download a backup."); } }
@@ -70,7 +70,7 @@
     names.forEach(n => {
       const c = counts(n);
       side.appendChild(h("button", { type: "button", role: "tab", class: "sp-tab" + (n === current ? " active" : ""), "aria-selected": n === current ? "true" : "false", onclick: () => { current = n; filter = "all"; try { localStorage.setItem("teacher_support_last", n); } catch {} redraw(); } },
-        h("span", { class: "sp-tab-name" }, n),
+        h("span", { class: "sp-tab-name" }, listName(n)),
         h("span", { class: "sp-tab-meta" },
           c.plan ? h("span", { class: "sp-pill plan", title: "Planned" }, String(c.plan)) : null,
           c.all ? h("span", { class: "sp-pill" }, String(c.all)) : null)));
@@ -228,15 +228,15 @@
     if (!names.length) { allEl.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "Add your class list first (Settings below, or in Classroom Tools → Students)."))); return; }
     const modeSeg = h("div", { class: "pl-seg" }, [["summary", "Every student"], ["entries", "Every entry"]].map(([k, l]) => h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": allMode === k ? "true" : "false", onclick: () => { allMode = k; drawAll(); } }, l)));
     allEl.appendChild(h("div", { class: "card sp-all-bar" }, modeSeg,
-      h("button", { type: "button", class: "button secondary", onclick: () => printAll() }, "🖨 Print all")));
+      h("button", { type: "button", class: "button secondary", onclick: () => printAll() }, "Print all")));
     if (allMode === "summary") {
       const body = h("tbody");
       names.forEach(n => {
         const c = counts(n), list = forStudent(n), last = list[0], g = goalsOf(n), plan = list.filter(e => e.kind === "plan").length;
         body.appendChild(h("tr", { class: "stu-row", tabindex: "0", onclick: () => openStudent(n), onkeydown: e => { if (e.key === "Enter") openStudent(n); } },
-          h("td", null, h("strong", { class: "sp-all-name" }, n)),
+          h("td", null, h("strong", { class: "sp-all-name" }, listName(n))),
           h("td", { class: "sp-all-goal" }, (g.goal || "").trim() ? h("span", null, g.goal.length > 110 ? g.goal.slice(0, 110) + "…" : g.goal) : h("span", { class: "stu-none" }, "—"),
-            (g.successes || "").trim() ? h("small", { class: "sp-all-succ" }, "⭐ " + (g.successes.length > 80 ? g.successes.slice(0, 80) + "…" : g.successes)) : null),
+            (g.successes || "").trim() ? h("small", { class: "sp-all-succ" }, "Successes: " + (g.successes.length > 80 ? g.successes.slice(0, 80) + "…" : g.successes)) : null),
           h("td", { class: "stu-num" }, String(c.all)),
           h("td", { class: "stu-num" }, plan ? h("span", { class: "sp-pill plan" }, String(plan)) : "0"),
           h("td", { class: "stu-num" }, String(c.worked)),
@@ -254,7 +254,7 @@
       const tl = h("div", { class: "sp-timeline sp-all-scroll" });
       shown.forEach(e => tl.appendChild(entryCard(e, true)));
       if (!shown.length) tl.appendChild(h("p", { class: "th-none" }, all.length ? "Nothing matches this filter." : "Nothing logged yet."));
-      allEl.appendChild(h("div", { class: "card sp-all-entries" }, all.length ? listSearch("support-entries", tl, ".sp-entry", { name: ".sp-entry-who", placeholder: "🔍 Search by student…" }) : null, tl));
+      allEl.appendChild(h("div", { class: "card sp-all-entries" }, all.length ? listSearch("support-entries", tl, ".sp-entry", { name: ".sp-entry-who", placeholder: "Search by student…" }) : null, tl));
     }
   }
   function printAll() {
@@ -340,8 +340,8 @@
     root.appendChild(h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "Student Support"),
       h("p", { class: "help", style: "margin:0" }, "Goals, what you did — or plan to do — to help each student, and whether it worked. Saved only on this device — never posted on the website."),
       h("div", { class: "pl-seg sp-view" },
-        h("button", { type: "button", class: "pl-seg-btn", "data-v": "one", "aria-pressed": view === "one" ? "true" : "false", onclick: () => setView("one") }, "👤 One student"),
-        h("button", { type: "button", class: "pl-seg-btn", "data-v": "all", "aria-pressed": view === "all" ? "true" : "false", onclick: () => setView("all") }, "📋 All students"))));
+        h("button", { type: "button", class: "pl-seg-btn", "data-v": "one", "aria-pressed": view === "one" ? "true" : "false", onclick: () => setView("one") }, "One student"),
+        h("button", { type: "button", class: "pl-seg-btn", "data-v": "all", "aria-pressed": view === "all" ? "true" : "false", onclick: () => setView("all") }, "All students"))));
     side = h("div", { class: "sp-side", role: "tablist", "aria-label": "Students" });
     main = h("div", { class: "sp-main" });
     layout = h("div", { class: "sp-layout" }, side, main);

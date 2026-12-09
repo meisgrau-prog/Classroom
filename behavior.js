@@ -9,9 +9,9 @@
 (function () {
   const STORE = "teacher_behavior_v1", STUDENTS = "classroom_students_v1";
   const TYPES = [
-    ["infraction", "Infraction", "#b42318", "#fdecea", "⚠️"],
-    ["positive", "Positive", "#2f8f57", "#e8f5ee", "⭐"],
-    ["note", "Note", "#3f63a8", "#e9effa", "📝"]
+    ["infraction", "Infraction", "#b42318", "#fdecea", ""],
+    ["positive", "Positive", "#2f8f57", "#e8f5ee", ""],
+    ["note", "Note", "#3f63a8", "#e9effa", ""]
   ];
   const T = k => TYPES.find(t => t[0] === k) || TYPES[2];
   const DEFAULTS = {
@@ -103,7 +103,7 @@
           opts.noName ? null : h("button", { type: "button", class: "bh-e-name", title: "Show only " + e.student, onclick: () => { Q.student = e.student; show("history"); } }, e.student),
           h("span", { class: "bh-pill" }, ic + " " + l),
           (e.cats || []).map(x => h("span", { class: "bh-tag" }, x)),
-          fu ? h("span", { class: "bh-fu " + (fu.done ? "done" : "") }, fu.done ? "✓ Followed up" : "⏳ Needs follow-up") : null),
+          fu ? h("span", { class: "bh-fu " + (fu.done ? "done" : "") }, fu.done ? "✓ Followed up" : "Needs follow-up") : null),
         h("div", { class: "bh-e-when" }, fmtDate(e.date), e.time ? " · " + fmtTime(e.time) : "", e.period ? " · " + e.period : ""),
         (e.actions || []).length ? h("div", { class: "bh-e-act" }, h("b", null, "Done: "), e.actions.join(", ")) : null,
         e.note ? h("p", { class: "bh-e-note" }, e.note) : null),
@@ -127,7 +127,7 @@
     const syncCount = () => { count.textContent = F.students.size ? `${F.students.size} chosen` : "Tap one or more students"; save.disabled = !F.students.size; };
     const stuBox = h("div", { class: "bh-stus" }, names.map(n => h("button", { type: "button", class: "bh-stu", "aria-pressed": F.students.has(n) ? "true" : "false",
       onclick: e => { F.students.has(n) ? F.students.delete(n) : F.students.add(n); e.currentTarget.setAttribute("aria-pressed", F.students.has(n) ? "true" : "false"); syncCount(); } },
-      h("span", { class: "stu-av" }, initials(n)), h("span", { class: "bh-stu-n" }, n))));
+      h("span", { class: "stu-av" }, initials(n)), h("span", { class: "bh-stu-n" }, listName(n)))));
     const whoCard = h("div", { class: "card bh-who" },
       h("div", { class: "bh-head" }, h("h3", null, "1. Who"), count,
         F.students.size ? h("button", { type: "button", class: "small-btn", onclick: () => { F.students.clear(); drawAdd(); } }, "Clear") : null),
@@ -191,16 +191,16 @@
     const allNames = [...new Set(names.concat(S.entries.map(e => e.student)))];
     const allCats = [...new Set(S.entries.flatMap(e => e.cats || []))].sort();
     const stuSel = h("select", { class: "pl-select", "aria-label": "Student", onchange: e => { Q.student = e.target.value; drawHistory(); } },
-      h("option", { value: "" }, "All students"), allNames.map(n => h("option", { value: n, selected: n === Q.student ? true : null }, n)));
+      h("option", { value: "" }, "All students"), allNames.map(n => h("option", { value: n, selected: n === Q.student ? true : null }, listName(n))));
     const catSel = h("select", { class: "pl-select", "aria-label": "What happened", onchange: e => { Q.cat = e.target.value; drawHistory(); } },
       h("option", { value: "" }, "Anything"), allCats.map(c => h("option", { value: c, selected: c === Q.cat ? true : null }, c)));
-    const search = h("input", { type: "search", class: "si-search", placeholder: "🔍 Search notes…", value: Q.text, "aria-label": "Search notes" });
+    const search = h("input", { type: "search", class: "si-search", placeholder: "Search notes…", value: Q.text, "aria-label": "Search notes" });
     let tmr; search.addEventListener("input", () => { clearTimeout(tmr); tmr = setTimeout(() => { Q.text = search.value; drawList(); }, 200); });
     const openOnly = h("input", { type: "checkbox" }); openOnly.checked = Q.open; openOnly.addEventListener("change", () => { Q.open = openOnly.checked; drawHistory(); });
     const listBox = h("div");
     p.append(h("div", { class: "card bh-filters" },
       h("div", { class: "bh-frow" }, stuSel, names.length > 6 ? selectSearch(stuSel) : null, catSel,
-        h("div", { class: "pl-seg" }, [["", "All"]].concat(TYPES.map(t => [t[0], t[4] + " " + t[1]])).map(([k, l]) => h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": Q.type === k ? "true" : "false", onclick: () => { Q.type = k; drawHistory(); } }, l)))),
+        h("div", { class: "pl-seg" }, [["", "All"]].concat(TYPES.map(t => [t[0], t[1]])).map(([k, l]) => h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": Q.type === k ? "true" : "false", onclick: () => { Q.type = k; drawHistory(); } }, l)))),
       h("div", { class: "bh-frow" },
         h("div", { class: "spf-range" }, h("span", null, "From"), h("input", { type: "date", class: "pl-dt", value: Q.from, onchange: e => { Q.from = e.target.value; drawHistory(); } }),
           h("span", null, "to"), h("input", { type: "date", class: "pl-dt", value: Q.to, onchange: e => { Q.to = e.target.value; drawHistory(); } }),
@@ -209,7 +209,7 @@
         h("label", { class: "check-line pl-check bh-open" }, openOnly, " Open follow-ups only")),
       h("div", { class: "bh-frow" }, search,
         h("button", { type: "button", class: "small-btn", onclick: downloadCSV }, "⬇ Excel (CSV)"),
-        h("button", { type: "button", class: "small-btn", onclick: () => window.TeacherPrint && TeacherPrint.dialog({ title: "Behavior & Notes", sections: ["behavior"], student: Q.student || undefined, from: Q.from, to: Q.to }) }, "🖨 Print"),
+        h("button", { type: "button", class: "small-btn", onclick: () => window.TeacherPrint && TeacherPrint.dialog({ title: "Behavior & Notes", sections: ["behavior"], student: Q.student || undefined, from: Q.from, to: Q.to }) }, "Print"),
         (Q.student || Q.type || Q.cat || Q.text || Q.open) ? h("button", { type: "button", class: "small-btn", onclick: () => { Object.assign(Q, { student: "", type: "", cat: "", text: "", open: false }); drawHistory(); } }, "Clear filters") : null)),
       listBox);
     function drawList() {
@@ -260,9 +260,9 @@
         h("button", { type: "button", class: "bh-bar-l", onclick: () => { Object.assign(Q, { student: "", type: "infraction", cat: k, from: sFrom, to: sTo, text: "", open: false }); show("history"); } }, k),
         h("span", { class: "bh-bar-t" }, h("i", { style: { width: Math.max(4, v / max * 100) + "%" } })), h("b", null, String(v)))))) : null,
       h("div", { class: "card" }, rows.length > 6 ? listSearch("bh-stu", p, ".bh-table tbody tr", { name: "strong" }) : null, h("div", { class: "stu-scroll" }, h("table", { class: "stu-table bh-table" },
-        h("thead", null, h("tr", null, h("th", null, "Student"), h("th", { class: "stu-num" }, "⚠️ Infractions"), h("th", { class: "stu-num" }, "Last 7 days"), h("th", { class: "stu-num" }, "⭐ Positive"), h("th", { class: "stu-num" }, "📝 Notes"), h("th", null, "Most often"), h("th", null, "Last entry"))),
+        h("thead", null, h("tr", null, h("th", null, "Student"), h("th", { class: "stu-num" }, "Infractions"), h("th", { class: "stu-num" }, "Last 7 days"), h("th", { class: "stu-num" }, "Positive"), h("th", { class: "stu-num" }, "Notes"), h("th", null, "Most often"), h("th", null, "Last entry"))),
         h("tbody", null, rows.map(r => h("tr", { class: "bh-click", tabindex: "0", onclick: () => goStu(r.n), onkeydown: e => { if (e.key === "Enter") goStu(r.n); } },
-          h("td", null, h("div", { class: "stu-cell" }, h("span", { class: "stu-av " + (r.c.infraction >= 5 ? "grey" : r.c.infraction ? "gold" : "green") }, initials(r.n)), h("strong", null, r.n), r.open ? h("span", { class: "bh-fu" }, `⏳ ${r.open}`) : null)),
+          h("td", null, h("div", { class: "stu-cell" }, h("span", { class: "stu-av " + (r.c.infraction >= 5 ? "grey" : r.c.infraction ? "gold" : "green") }, initials(r.n)), h("strong", null, listName(r.n)), r.open ? h("span", { class: "bh-fu" }, `${r.open} open`) : null)),
           h("td", { class: "stu-num" }, r.c.infraction ? h("span", { class: "stu-pill " + (r.c.infraction >= 5 ? "grey" : "gold") }, String(r.c.infraction)) : "0"),
           h("td", { class: "stu-num" }, r.week ? h("b", { class: "bh-red" }, String(r.week)) : "—"),
           h("td", { class: "stu-num" }, r.c.positive ? h("span", { class: "stu-pill green" }, String(r.c.positive)) : "0"),
@@ -276,7 +276,7 @@
   function drawSettings() {
     const p = panels.settings; p.innerHTML = "";
     const S = read();
-    const boxes = [["infraction", "⚠️ Kinds of infractions"], ["positive", "⭐ Kinds of positives"], ["note", "📝 Kinds of notes"], ["actions", "What was done (actions)"], ["periods", "Periods / times of day"]].map(([k, l]) => {
+    const boxes = [["infraction", "Kinds of infractions"], ["positive", "Kinds of positives"], ["note", "Kinds of notes"], ["actions", "What was done (actions)"], ["periods", "Periods / times of day"]].map(([k, l]) => {
       const ta = h("textarea", { class: "bh-set-ta", rows: 7, "data-k": k, "aria-label": l }); ta.value = S.settings[k].join("\n");
       return h("div", { class: "bh-set" }, h("p", { class: "pl-label" }, l), ta);
     });
@@ -297,7 +297,7 @@
     let type = e.type; const cats = new Set(e.cats || []), acts = new Set(e.actions || []);
     const overlay = h("div", { class: "pl-overlay", onclick: ev => { if (ev.target === overlay) overlay.remove(); } });
     const names = [...new Set(classList().concat(e.student))];
-    const who = h("select", { class: "pl-select", "aria-label": "Student" }, names.map(n => h("option", { value: n, selected: n === e.student ? true : null }, n)));
+    const who = h("select", { class: "pl-select", "aria-label": "Student" }, names.map(n => h("option", { value: n, selected: n === e.student ? true : null }, listName(n))));
     const dateIn = h("input", { type: "date", class: "pl-dt", value: e.date }), timeIn = h("input", { type: "time", class: "pl-dt", value: e.time || "" }), per = periodSelect(S, e.period);
     const catBox = h("div"), note = h("textarea", { class: "bh-note", rows: 3 }); note.value = e.note || "";
     const follow = h("input", { type: "checkbox" }); follow.checked = !!e.followUp;
