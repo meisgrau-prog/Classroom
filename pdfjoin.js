@@ -93,13 +93,13 @@
       }
       draw();
     }
-    if (!bad.length) setStatus(`${files.length} file${files.length === 1 ? "" : "s"} ready. Drag to change the order, then press Join.`);
+    if (!bad.length) setStatus(`${files.length} file${files.length === 1 ? "" : "s"} ready.`);
   }
 
   // a small window: "Which pages of …?" — resolves to "" (all pages) or a range like "1-5, 8"
   function askRange(f) {
     return new Promise(done => {
-      const input = h("input", { type: "text", class: "pj-range", placeholder: "All pages", "aria-label": "Pages to use", style: "width:100%" });
+      const input = h("input", { type: "text", class: "pj-range", placeholder: "e.g. 1-5, 8 (empty = all)", "aria-label": "Pages to use", style: "width:100%" });
       const err = h("p", { class: "status err" });
       const overlay = h("div", { class: "pl-overlay" });
       const finish = v => { overlay.remove(); done(v); };
@@ -108,7 +108,6 @@
       overlay.appendChild(h("div", { class: "pl-form pj-ask" },
         h("div", { class: "pl-form-head" }, h("div", null, h("small", null, `${f.pages} pages`), h("h2", null, "Which pages?")), h("button", { type: "button", class: "pl-x", "aria-label": "Close", onclick: () => finish("") }, "×")),
         h("p", { class: "pj-ask-file" }, f.name),
-        h("p", { class: "help" }, "Type the pages to bring in — like 1-5 or 2, 4, 9-12 — or leave it empty for all of them. You can change it later in the file list above the pages."),
         input, err,
         h("div", { class: "actions" }, h("button", { type: "button", class: "button", onclick: ok }, "Add these pages"), h("button", { type: "button", class: "button secondary", onclick: () => finish("") }, "All pages"))));
       document.body.appendChild(overlay); setTimeout(() => input.focus(), 30);
@@ -281,7 +280,7 @@
       };
       pic.addEventListener("click", pick);
       const tile = h("div", { class: "pp-tile" + (on ? " sel" : ""), draggable: "true", "data-pid": pg.pid, style: `--fc:${f.color}` },
-        h("label", { class: "pp-check", title: "Select (Shift-click a page picture to select a range)" }, h("input", { type: "checkbox", checked: on ? true : null, "aria-label": `Select page ${i + 1}`, onclick: e => { if (e.shiftKey && lastPick) { e.preventDefault(); pick(e); } }, onchange: e => { e.target.checked ? sel.add(pg.pid) : sel.delete(pg.pid); lastPick = pg.pid; tile.classList.toggle("sel", e.target.checked); drawInfo(); } })),
+        h("label", { class: "pp-check", title: "Select" }, h("input", { type: "checkbox", checked: on ? true : null, "aria-label": `Select page ${i + 1}`, onclick: e => { if (e.shiftKey && lastPick) { e.preventDefault(); pick(e); } }, onchange: e => { e.target.checked ? sel.add(pg.pid) : sel.delete(pg.pid); lastPick = pg.pid; tile.classList.toggle("sel", e.target.checked); drawInfo(); } })),
         h("span", { class: "pp-pos" }, String(i + 1)),
         pic,
         h("div", { class: "pp-cap" }, h("span", { class: "pp-dot" }), h("span", { class: "pp-name", title: f.name, tabindex: "0" }, f.name.replace(/\.(pdf|png|jpe?g)$/i, "")), h("small", null, f.kind === "pdf" ? "p." + (pg.idx + 1) : "picture")),
@@ -313,12 +312,12 @@
       if (observer) observer.observe(tile); else load();
       pagesGrid.appendChild(tile);
     });
-    if (!pages.length) pagesGrid.appendChild(h("p", { class: "th-none pj-empty" }, files.length ? "All pages removed. Use “Start over” to bring them back." : "Add PDFs above — every page will show here."));
+    if (!pages.length) pagesGrid.appendChild(h("p", { class: "th-none pj-empty" }, files.length ? "All pages removed." : "No pages yet."));
     drawInfo(); drawPageFiles();
   }
   const selected = () => pages.filter(x => sel.has(x.pid));
   function selectByNumbers() {
-    const t = prompt(`Select which pages? Use the numbers on the pages (1–${pages.length}) — like 3-7 or 1, 4, 10-12:`, "");
+    const t = prompt(`Select pages (1–${pages.length}), e.g. 3-7, 10:`, "");
     if (t == null || !t.trim()) return;
     let idx; try { idx = parseRange(t, pages.length); } catch (e) { alert(e.message); return; }
     idx.forEach(k => sel.add(pages[k].pid)); drawPages();
@@ -326,7 +325,7 @@
   function moveSelectedTo() {
     const m = selected(); if (!m.length) return;
     const rest = pages.filter(x => !sel.has(x.pid));
-    const t = prompt(`Move the ${m.length} selected page${m.length === 1 ? "" : "s"} so they start at position… (1–${rest.length + 1})`, "1");
+    const t = prompt(`Move to position (1–${rest.length + 1}):`, "1");
     if (t == null) return;
     const n = Math.round(+t); if (!(n >= 1 && n <= rest.length + 1)) { alert(`Type a number from 1 to ${rest.length + 1}.`); return; }
     rest.splice(n - 1, 0, ...m); pages = rest; drawPages();
@@ -338,9 +337,9 @@
     pagesInfo.append(h("span", { class: "label-text", style: "margin:0" }, `${pages.length} page${pages.length === 1 ? "" : "s"}` + (n ? ` · ${n} selected` : "")),
       h("span", { class: "pj-tools-btns" },
         h("button", { type: "button", class: "small-btn", disabled: pages.length ? null : true, onclick: () => { pages.forEach(x => sel.add(x.pid)); drawPages(); } }, "Select all"),
-        h("button", { type: "button", class: "small-btn", disabled: pages.length ? null : true, onclick: selectByNumbers, title: "Select pages by number, like 3-7" }, "Select pages…"),
+        h("button", { type: "button", class: "small-btn", disabled: pages.length ? null : true, onclick: selectByNumbers }, "Select pages…"),
         h("button", { type: "button", class: "small-btn", disabled: pages.length ? null : true, onclick: () => { pages.reverse(); drawPages(); } }, "Reverse"),
-        h("button", { type: "button", class: "small-btn", disabled: files.length ? null : true, onclick: () => { if (!confirm("Put every page back in its original order?")) return; pages = []; files.filter(f => !f.error && f.pages).forEach(f => { let idx; try { idx = parseRange(f.range, f.pages); } catch { idx = parseRange("", f.pages); } idx.forEach(i => pages.push({ pid: uid(), fid: f.id, idx: i, rot: 0 })); }); sel.clear(); drawPages(); } }, "Start over")));
+        h("button", { type: "button", class: "small-btn", disabled: files.length ? null : true, onclick: () => { if (!confirm("Restore all pages in original order?")) return; pages = []; files.filter(f => !f.error && f.pages).forEach(f => { let idx; try { idx = parseRange(f.range, f.pages); } catch { idx = parseRange("", f.pages); } idx.forEach(i => pages.push({ pid: uid(), fid: f.id, idx: i, rot: 0 })); }); sel.clear(); drawPages(); } }, "Start over")));
     // the bar for selected pages stays at the bottom of the screen while you scroll
     if (!selBar) return;
     selBar.innerHTML = ""; selBar.classList.toggle("hidden", !n);
@@ -363,7 +362,7 @@
     pageFilesEl.classList.toggle("hidden", !list.length);
     list.forEach(f => {
       const count = pages.filter(x => x.fid === f.id).length;
-      const range = f.kind === "pdf" && f.pages ? h("input", { type: "text", class: "pj-range", value: f.range || "", placeholder: `All ${f.pages}`, "aria-label": "Pages to use from " + f.name, title: "Which pages, like 1-5 or 2, 4, 9-12 — empty for all" }) : null;
+      const range = f.kind === "pdf" && f.pages ? h("input", { type: "text", class: "pj-range", value: f.range || "", placeholder: `All ${f.pages}`, "aria-label": "Pages to use from " + f.name, title: "e.g. 1-5, 8" }) : null;
       const msg = h("small", { class: "pj-range-msg" });
       if (range) {
         const go = () => { try { parseRange(range.value, f.pages); f.range = range.value.trim(); range.classList.remove("bad"); msg.textContent = ""; applyRange(f); draw(); } catch (e) { range.classList.add("bad"); msg.textContent = e.message; } };
@@ -410,7 +409,7 @@
 
   async function savePages(onlySelected) {
     const list = onlySelected ? pages.filter(x => sel.has(x.pid)) : pages;
-    if (!list.length) { pStatus(onlySelected ? "Select some pages first (tick the box on each page)." : "There are no pages to save.", "err"); return; }
+    if (!list.length) { pStatus(onlySelected ? "Select some pages first." : "There are no pages to save.", "err"); return; }
     pagesResult.innerHTML = ""; pStatus("Making your PDF…");
     try {
       const doc = await buildPdf(list);
@@ -488,7 +487,7 @@
     const drop = h("button", { type: "button", class: "pj-drop", onclick: () => picker.click() },
       h("span", { class: "pj-drop-ico", html: ICON_PDF }),
       h("strong", null, "Add PDFs or pictures"),
-      h("small", null, "or drag them here — PDF, JPG, PNG · pick several at once"));
+      h("small", null, "or drag them here"));
     ["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { if (dragId) return; e.preventDefault(); drop.classList.add("over"); }));
     ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, () => drop.classList.remove("over")));
     drop.addEventListener("drop", e => { if (dragId) return; e.preventDefault(); if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
@@ -516,23 +515,20 @@
           h("button", { type: "button", class: "small-btn", onclick: () => { files.reverse(); draw(); } }, "Reverse"),
           h("button", { type: "button", class: "small-btn danger", onclick: () => { if (files.length && confirm("Remove all files?")) { files = []; pages = []; sel.clear(); draw(); drawPages(); resultEl.innerHTML = ""; setStatus(""); } } }, "Clear all"))),
       listEl,
-      h("p", { class: "help" }, "Drag a file (or use ↑ ↓) to change the order. To use only some pages, type them in Pages — like 1-3, 5 or 2-. To reorder single pages or mix pages from different files, use “Split & arrange pages”."),
       h("div", { class: "pj-foot" }, h("label", null, "File name", nameIn), joinBtn),
       statusEl, resultEl);
     pagesPane = h("div", { class: "hidden" },
       pageFilesEl,
       pagesInfo,
-      h("p", { class: "help", style: "margin:0 0 10px" }, "Drag a page to put it anywhere (or use ← →). ⟳ rotates, ⧉ copies, × removes. To do something to many pages at once, click them (Shift-click selects everything in between) or use “Select pages…” — then use the bar at the bottom. To bring in only some pages of a file, type them next to the file's name, like 1-5. To insert another PDF in the middle, select the page it should come after, then add the file."),
       pagesGrid, selBar,
       h("div", { class: "pj-foot" }, h("label", null, "Name", pagesName),
         h("span", { class: "pj-foot-btns" },
-          h("button", { type: "button", class: "button secondary", onclick: splitAll, title: "Every page as its own PDF, downloaded together in a .zip" }, "Split into separate pages"),
-          h("button", { type: "button", class: "button secondary", onclick: () => savePages(true) }, "Save ticked pages only"),
+          dropMenu("More", [["Split into separate pages (.zip)", splitAll], ["Save selected pages only", () => savePages(true)]], { right: true }),
           h("button", { type: "button", class: "button pj-join", onclick: () => savePages(false) }, "Save as one PDF"))),
       pagesStatus, pagesResult);
     root.append(
       h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "PDF Tools"),
-        h("p", { class: "help", style: "margin:0" }, "Join PDFs and pictures into one file, or split a PDF into separate pages and put the pages in any order. It all happens on this computer; your files are never uploaded.")),
+        h("p", { class: "help", style: "margin:0" }, "Files stay on this computer.")),
       h("div", { class: "card" }, modeBar, drop, picker, filesPane, pagesPane));
     let m = "files"; try { m = localStorage.getItem("teacher_pdf_mode") || m; } catch {}
     setMode(m === "pages" ? "pages" : "files");

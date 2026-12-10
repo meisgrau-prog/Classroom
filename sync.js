@@ -30,6 +30,7 @@
     ["teacher_reports_v1", "Report settings & comments"],
     ["teacher_bubbles_v1", "Bubble sheets & marks"],
     ["teacher_presenter_v1", "Quiz Presenter question sets"],
+    ["teacher_lessons_v1", "Lesson plans & tasks"],
     ["teacher_birthdays_v1", "Birthdays (old)"]
   ];
   const TRACK = new Set(STORES.map(s => s[0]));
@@ -296,19 +297,18 @@
   function undoBox() {
     const u = readJSON(UNDO, null);
     const lbl = k => (STORES.find(x => x[0] === k) || [k, k])[1];
-    if (!u || !u.items || !u.items.length) return h("details", { class: "sync-more" }, h("summary", null, "Undo last sync"), h("p", { class: "help" }, "Nothing to undo — the last sync didn't change anything on this device."));
+    if (!u || !u.items || !u.items.length) return h("details", { class: "sync-more" }, h("summary", null, "Undo last sync"), h("p", { class: "help" }, "Nothing to undo."));
     return h("details", { class: "sync-more", open: true }, h("summary", null, "Undo last sync"),
       h("p", null, "The sync on ", h("b", null, new Date(u.at).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })), " changed: ", h("b", null, u.items.map(i => lbl(i.key)).join(", ")), "."),
-      h("p", { class: "help" }, "Undo puts back what this device had before that sync. The put-back version then syncs to your other devices (what's there now is kept under “Saved older copies”)."),
       h("div", { class: "actions" },
         h("button", { type: "button", class: "button secondary", onclick: async () => {
-          if (!confirm("Undo the last sync and put back what this device had before?")) return;
+          if (!confirm("Undo the last sync on this device?")) return;
           u.items.forEach(it => { stash(it.key, lsGet(it.key), "replaced by Undo last sync"); it.value == null ? ls.removeItem(it.key) : ls.setItem(it.key, it.value); });
           lsDel(UNDO);
           const r = await syncNow({ quiet: true });
-          draw(r.error ? r.error : "✓ Undone. This device's earlier version is back and has been synced to your other devices.", !!r.error);
+          draw(r.error ? r.error : "✓ Undone and synced.", !!r.error);
         } }, "Undo last sync"),
-        h("button", { type: "button", class: "small-btn", onclick: () => { lsDel(UNDO); draw(); } }, "Keep it — forget the undo")));
+        h("button", { type: "button", class: "small-btn", onclick: () => { lsDel(UNDO); draw(); } }, "Dismiss")));
   }
   function recoveryModal(rec, done) {
     const overlay = h("div", { class: "pl-overlay" });
@@ -317,7 +317,7 @@
     const text = `CLASS WEBSITE — SYNC RECOVERY KEY\n\n${rec}\n\nUse this if you ever forget your sync passphrase:\nTeacher Area → Settings → Sync → “Forgot passphrase? Use recovery key”.\nKeep it somewhere safe and private. Made ${new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}.`;
     overlay.appendChild(h("div", { class: "pl-form sync-rec" },
       h("div", { class: "pl-form-head" }, h("div", null, h("small", null, "Save this now"), h("h2", null, "Your recovery key"))),
-      h("p", null, "If you ever forget your sync passphrase, this key unlocks your data. ", h("b", null, "It's shown only now."), " Save it in two places — e.g. print it, and save it in your school Google Drive."),
+      h("p", null, "Unlocks your data if you forget your passphrase. ", h("b", null, "Shown only once"), " — save it somewhere safe."),
       h("div", { class: "sync-rec-key" }, rec),
       h("div", { class: "actions" },
         h("button", { type: "button", class: "button secondary", onclick: async e => { try { await navigator.clipboard.writeText(rec); e.target.textContent = "✓ Copied"; } catch { e.target.textContent = "Select it and press Ctrl+C"; } } }, "Copy"),
@@ -338,11 +338,11 @@
     const msg = h("p", { class: "status" + (flash ? (isErr ? " err" : " ok") : "") }, flash || "");
     const pa = await project();
     if (!pa.apiKey || !pa.projectId) {
-      head("Use your gradebook, phone log and student info on any computer or phone.");
-      card.append(h("p", null, "Sync uses your class's Firebase project. First connect Firebase: ", h("b", null, "Parent Portal Settings → Access & Wording → Parent Profiles"), " — paste the Web API key and Project ID and Save & Publish."));
+      head("Your class data on any device.");
+      card.append(h("p", null, "Connect Firebase first: ", h("b", null, "Parent Portal Settings → Access & Wording → Parent Profiles"), "."));
       return;
     }
-    head("Your class data, encrypted on this device, available on any computer or phone.");
+    head("Encrypted on this device, available on any device.");
     // 1. teacher's Firebase account
     let t = null; try { t = await token(); } catch {}
     if (!t) {
@@ -354,11 +354,10 @@
           const j = await idt(create ? "accounts:signUp" : "accounts:signInWithPassword", { email: email.value.trim(), password: pw.value, returnSecureToken: true });
           if (create) await idt("accounts:sendOobCode", { requestType: "VERIFY_EMAIL", idToken: j.idToken }).catch(() => {});
           lsSet(FB, JSON.stringify({ email: j.email, idToken: j.idToken, refreshToken: j.refreshToken, uid: j.localId, apiKey: pa.apiKey, exp: Date.now() + 3500000 }));
-          draw(create ? "We sent a confirmation link to " + j.email + ". Click it, then press “I clicked the link”." : "");
+          draw(create ? "Confirmation link sent to " + j.email + "." : "");
         } catch (e) { msg.className = "status err"; msg.textContent = e.message; }
       };
-      card.append(h("p", null, "Step 1: sign in with your ", h("b", null, "teacher account"), " in the class Firebase project (the same one used on the Parents tab)."),
-        h("p", { class: "help" }, "If this account uses your contact email and the same password as your Teacher Area, signing in to the Teacher Area signs you in here automatically on every device."),
+      card.append(h("p", null, "Sign in with your ", h("b", null, "teacher account"), " in the class Firebase project."),
         h("div", { class: "two" }, h("div", { class: "field" }, h("label", null, "Your email"), email), h("div", { class: "field" }, h("label", null, "Password"), pw)),
         h("div", { class: "actions" }, h("button", { type: "button", class: "button", onclick: () => go(false) }, "Sign in"), h("button", { type: "button", class: "button secondary", onclick: () => go(true) }, "Create my teacher account")), msg);
       return;
@@ -369,7 +368,7 @@
       h("button", { type: "button", class: "small-btn", onclick: () => { lsDel(FB); draw(); } }, "Sign out of Firebase"));
     card.appendChild(who);
     if (!verified) {
-      card.append(h("p", null, flash || ("Confirm your email first: click the link Firebase sent to " + t.email + ".")),
+      card.append(h("p", null, flash || ("Confirm your email: click the link sent to " + t.email + ".")),
         h("div", { class: "actions" }, h("button", { type: "button", class: "button", onclick: () => { const s = readJSON(FB, {}); s.exp = 0; lsSet(FB, JSON.stringify(s)); draw(); } }, "I clicked the link"),
           h("button", { type: "button", class: "small-btn", onclick: async () => { await idt("accounts:sendOobCode", { requestType: "VERIFY_EMAIL", idToken: t.idToken }).catch(() => {}); draw("Sent again — check spam too."); } }, "Send the link again")));
       return;
@@ -405,10 +404,10 @@
           recoveryModal(rec, async () => { busy(btn, true, "Uploading…"); const r = await syncNow({ quiet: true }); draw(r.error ? r.error : `✓ Sync is on. ${r.pushed || 0} item${r.pushed === 1 ? "" : "s"} uploaded.`, !!r.error); });
         } catch (e) { busy(btn, false); msg.className = "status err"; msg.textContent = e.message; }
       });
-      card.append(h("p", null, "Turn on Sync to use your class data on any computer or phone. Everything is ", h("b", null, "encrypted on this device"), " with a passphrase only you know, before it's saved in Firebase."),
+      card.append(h("p", null, "Everything is ", h("b", null, "encrypted on this device"), " with a passphrase only you know."),
         h("ul", { class: "sync-what" }, STORES.slice(0, 7).map(s => h("li", null, s[1]))),
         h("div", { class: "two" }, h("div", { class: "field" }, h("label", null, "Sync passphrase"), p1), h("div", { class: "field" }, h("label", null, "Type it again"), p2)),
-        h("p", { class: "help", style: "margin-top:-6px" }, "At least 8 characters. Use something different from your other passwords. Next you'll get a recovery key to save, in case you forget it."),
+        h("p", { class: "help", style: "margin-top:-6px" }, "At least 8 characters. You'll get a recovery key next."),
         h("div", { class: "actions" }, btn), msg);
       addPasswordToggles(card);
       return;
@@ -420,24 +419,24 @@
       const n1 = pwField("New passphrase"), n2 = pwField("Type it again"), rbtn = h("button", { type: "button", class: "button" }, "Unlock & set new passphrase");
       btn.addEventListener("click", async () => {
         busy(btn, true, "Unlocking…");
-        try { await unlockWith(p.value, false); const r = await syncNow({ quiet: true }); draw(`✓ Unlocked. ${r.applied || 0} item${r.applied === 1 ? "" : "s"} downloaded, ${r.pushed || 0} uploaded. Open any tool to see your data.`); }
+        try { await unlockWith(p.value, false); const r = await syncNow({ quiet: true }); draw(`✓ Unlocked. ${r.applied || 0} downloaded, ${r.pushed || 0} uploaded.`); }
         catch (e) { busy(btn, false); msg.className = "status err"; msg.textContent = e.message; }
       });
       rbtn.addEventListener("click", async () => {
         const bad = checkPass(n1.value, n2.value); if (bad) { msg.className = "status err"; msg.textContent = bad; return; }
         busy(rbtn, true, "Unlocking…");
-        try { await unlockWith(rec.value, true); await setPassphrase(n1.value, false); const r = await syncNow({ quiet: true }); draw(`✓ Unlocked with your recovery key and your new passphrase is set. ${r.applied || 0} item${r.applied === 1 ? "" : "s"} downloaded.`); }
+        try { await unlockWith(rec.value, true); await setPassphrase(n1.value, false); const r = await syncNow({ quiet: true }); draw(`✓ Unlocked; new passphrase set. ${r.applied || 0} downloaded.`); }
         catch (e) { busy(rbtn, false); msg.className = "status err"; msg.textContent = e.message; }
       });
-      card.append(h("p", null, "Sync is on for your account. Unlock it on this device with your sync passphrase."),
+      card.append(h("p", null, "Unlock Sync on this device."),
         h("div", { class: "pj-foot", style: "margin-top:0" }, h("label", null, "Sync passphrase", p), btn), msg,
-        h("details", { class: "sync-more" }, h("summary", null, "Forgot your passphrase? Use your recovery key"),
+        h("details", { class: "sync-more" }, h("summary", null, "Forgot passphrase? Use recovery key"),
           h("div", { class: "field" }, h("label", null, "Recovery key"), rec),
           h("div", { class: "two" }, h("div", { class: "field" }, h("label", null, "New passphrase"), n1), h("div", { class: "field" }, h("label", null, "Type it again"), n2)),
           h("div", { class: "actions" }, rbtn),
-          h("p", { class: "help" }, "Lost the recovery key too? On any computer or phone that's still unlocked, go to Settings → Sync → “Set a new passphrase”. Or use “Start over” below from a computer that has your data.")),
+          h("p", { class: "help" }, "Lost the key too? Set a new passphrase on any unlocked device, or Start over.")),
         h("details", { class: "sync-more" }, h("summary", null, "Start over (only if you've lost every way in)"),
-          h("p", null, "This deletes the encrypted copy in Firebase and turns Sync on again with a new passphrase, uploading ", h("b", null, "the data on this device"), ". Data that was only on other devices will be lost there until they upload again."),
+          h("p", null, "Deletes the online copy and starts over with ", h("b", null, "this device's data"), ". Data only on other devices is lost."),
           h("button", { type: "button", class: "small-btn danger", onclick: async () => {
             if (!confirm("Delete the online copy and start Sync over from this device's data?")) return;
             try { await wipeCloud(); forgetDevice(); draw("The online copy was deleted. Turn Sync on again below."); } catch (e) { draw(e.message, true); }
@@ -448,40 +447,36 @@
     // on & unlocked
     const st = state();
     const now = h("button", { type: "button", class: "button" }, "Sync now");
-    now.addEventListener("click", async () => { busy(now, true, "Syncing…"); const r = await syncNow({ quiet: true }); draw(r.error ? r.error : `✓ Synced. ${r.applied || 0} downloaded, ${r.pushed || 0} uploaded.` + (r.applied ? " Open a tool to see the changes." : ""), !!r.error); });
+    now.addEventListener("click", async () => { busy(now, true, "Syncing…"); const r = await syncNow({ quiet: true }); draw(r.error ? r.error : `✓ Synced. ${r.applied || 0} downloaded, ${r.pushed || 0} uploaded.`, !!r.error); });
     const n1 = pwField("New passphrase"), n2 = pwField("Type it again");
     const conflicts = readJSON(CONFLICTS, []);
     card.append(
       h("div", { class: "sync-status" }, h("span", { class: "sync-dot" }), h("div", null, h("strong", null, "Sync is on for this device"),
         h("small", null, (st.last ? "Last synced " + new Date(st.last).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Not synced yet") + " · this device: " + deviceName())), now),
       msg,
-      h("p", { class: "help" }, "Changes upload automatically a few seconds after you make them. Other devices pick them up when you open or come back to a Teacher Area page."),
       undoBox(),
       h("details", { class: "sync-more" }, h("summary", null, "Set a new passphrase"),
-        h("p", { class: "help" }, "No need to know the old one — this device is already unlocked. Your other devices will ask for the new passphrase."),
         h("div", { class: "two" }, h("div", { class: "field" }, h("label", null, "New passphrase"), n1), h("div", { class: "field" }, h("label", null, "Type it again"), n2)),
         h("button", { type: "button", class: "button secondary", onclick: async e => {
           const bad = checkPass(n1.value, n2.value); if (bad) { msg.className = "status err"; msg.textContent = bad; return; }
-          busy(e.target, true, "Saving…"); try { await setPassphrase(n1.value, false); draw("✓ New passphrase saved. Your recovery key still works."); } catch (er) { busy(e.target, false); msg.className = "status err"; msg.textContent = er.message; }
+          busy(e.target, true, "Saving…"); try { await setPassphrase(n1.value, false); draw("✓ New passphrase saved."); } catch (er) { busy(e.target, false); msg.className = "status err"; msg.textContent = er.message; }
         } }, "Save new passphrase")),
       h("details", { class: "sync-more" }, h("summary", null, "Make a new recovery key"),
-        h("p", { class: "help" }, "Lost your recovery key, or worried someone saw it? Make a new one — the old one stops working."),
         h("button", { type: "button", class: "button secondary", onclick: async e => {
           if (!confirm("Make a new recovery key? The old one will stop working.")) return;
-          busy(e.target, true, "Making…"); try { const rec = await setPassphrase(null, true); recoveryModal(rec, () => draw("✓ New recovery key saved. The old one no longer works.")); } catch (er) { busy(e.target, false); msg.className = "status err"; msg.textContent = er.message; }
+          busy(e.target, true, "Making…"); try { const rec = await setPassphrase(null, true); recoveryModal(rec, () => draw("✓ New recovery key saved.")); } catch (er) { busy(e.target, false); msg.className = "status err"; msg.textContent = er.message; }
         } }, "Make a new recovery key")),
       conflicts.length ? h("details", { class: "sync-more" }, h("summary", null, `Saved older copies (${conflicts.length})`),
-        h("p", { class: "help" }, "When the same thing was changed on two devices at once, the newest change wins and the other copy is kept here, just in case."),
+        h("p", { class: "help" }, "Kept when two devices changed the same thing."),
         h("ul", { class: "plist-blocked" }, conflicts.map((c, i) => h("li", null, h("span", null, h("strong", null, c.label), h("small", null, " · " + new Date(c.at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " · " + c.why)),
           h("span", null,
-            h("button", { type: "button", class: "small-btn", onclick: () => { if (!confirm(`Put this older copy of “${c.label}” back? (What's there now is kept as an older copy.)`)) return; stash(c.key, lsGet(c.key), "replaced by an older copy"); ls.setItem(c.key, c.value); const l = readJSON(CONFLICTS, []); l.splice(l.findIndex(x => x.at === c.at && x.key === c.key), 1); lsSet(CONFLICTS, JSON.stringify(l)); draw("✓ Put back. Open the tool to see it."); } }, "Use this copy"),
+            h("button", { type: "button", class: "small-btn", onclick: () => { if (!confirm(`Put this older copy of “${c.label}” back?`)) return; stash(c.key, lsGet(c.key), "replaced by an older copy"); ls.setItem(c.key, c.value); const l = readJSON(CONFLICTS, []); l.splice(l.findIndex(x => x.at === c.at && x.key === c.key), 1); lsSet(CONFLICTS, JSON.stringify(l)); draw("✓ Put back."); } }, "Use this copy"),
             h("button", { type: "button", class: "small-btn danger", onclick: () => { const l = readJSON(CONFLICTS, []); l.splice(i, 1); lsSet(CONFLICTS, JSON.stringify(l)); draw(); } }, "Delete")))))) : "",
       h("details", { class: "sync-more" }, h("summary", null, "Turn off Sync"),
-        h("p", { class: "help" }, "“This device only”: stops syncing here and forgets the key (your data stays on this computer). Use this on a shared computer when you're done."),
         h("div", { class: "actions" },
-          h("button", { type: "button", class: "small-btn", onclick: () => { if (confirm("Stop syncing on this device? Your data stays on this computer.")) { forgetDevice(); draw("Sync is off on this device."); } } }, "This device only"),
+          h("button", { type: "button", class: "small-btn", onclick: () => { if (confirm("Stop syncing on this device? Your data stays here.")) { forgetDevice(); draw("Sync is off on this device."); } } }, "This device only"),
           h("button", { type: "button", class: "small-btn danger", onclick: async () => {
-            if (!confirm("Turn Sync off everywhere and delete the encrypted online copy? Each device keeps the data it already has.")) return;
+            if (!confirm("Turn Sync off everywhere and delete the online copy? Devices keep their data.")) return;
             try { await wipeCloud(); forgetDevice(); draw("Sync is off and the online copy was deleted."); } catch (e) { draw(e.message, true); }
           } }, "Everywhere (delete the online copy)"))));
     addPasswordToggles(card);

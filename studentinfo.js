@@ -187,6 +187,7 @@
 
   /* ================= the tool ================= */
   let root, tabsEl, panels = {}, current = "all", search = "";
+  let onlyOne = "";
   const TABS = [["all", "All Students"], ["load", "Load Info"], ["fields", "Settings"]];
   function show(k) {
     current = k;
@@ -205,18 +206,21 @@
     const p = panels.all; p.innerHTML = "";
     const names = allNames();
     if (!names.length) {
-      p.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "No students yet. Load an Excel sheet with your class's info, or add students one at a time."),
+      p.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "No students yet."),
         h("div", { class: "actions", style: "justify-content:center" }, h("button", { type: "button", class: "button", onclick: () => show("load") }, "Load Info"),
           h("button", { type: "button", class: "button secondary", onclick: () => edit("") }, "+ Add a student"))));
       return;
     }
-    const q = h("input", { type: "search", class: "si-search", placeholder: "Search names, parents, phones…", value: search });
+    if (onlyOne && !names.includes(onlyOne)) onlyOne = "";
+    const pick = h("select", { class: "pl-select", "aria-label": "Student", onchange: e => { onlyOne = e.target.value; fill(); } },
+      h("option", { value: "" }, `All students (${names.length})`), names.map(n => h("option", { value: n, selected: n === onlyOne ? true : null }, listName(n))));
+    const q = h("input", { type: "search", class: "si-search si-info-search", placeholder: "Search parents, phones…", "aria-label": "Search all info", value: search });
     const grid = h("div", { class: "si-grid" });
     const count = h("span", { class: "help" });
     function fill() {
       grid.innerHTML = "";
       const term = search.toLowerCase();
-      const list = names.filter(n => !term || n.toLowerCase().includes(term) || Object.values(S.rows[n] || {}).some(v => String(v).toLowerCase().includes(term)));
+      const list = names.filter(n => !onlyOne || n === onlyOne).filter(n => !term || n.toLowerCase().includes(term) || Object.values(S.rows[n] || {}).some(v => String(v).toLowerCase().includes(term)));
       count.textContent = `${list.length} of ${names.length} students`;
       list.forEach(n => {
         const r = S.rows[n] || {};
@@ -229,12 +233,12 @@
             r.middle ? h("small", { class: "si-mid" }, "Middle name: " + r.middle) : null,
             r.birthday ? h("small", null, "Birthday " + prettyDate(r.birthday) + (a != null ? ` · age ${a}` : "")) : h("small", { class: "si-missing" }, "No birthday yet")),
             h("button", { type: "button", class: "small-btn", onclick: () => edit(n) }, "Edit")),
-          filled ? dl : h("p", { class: "th-none" }, "No info yet — click Edit to add.")));
+          filled ? dl : h("p", { class: "th-none" }, "No info yet.")));
       });
       if (!list.length) grid.appendChild(h("p", { class: "th-none" }, "No matches."));
     }
     q.addEventListener("input", () => { search = q.value; fill(); });
-    p.appendChild(h("div", { class: "card pl-bar" }, q, count,
+    p.appendChild(h("div", { class: "card pl-bar" }, pick, studentPicker(pick), q, count,
       h("span", { class: "pl-bar-btns" },
         h("button", { type: "button", class: "button secondary", onclick: () => edit("") }, "+ Add a student"),
         h("button", { type: "button", class: "button secondary", onclick: exportCsv }, "Download Excel (CSV)"),
@@ -292,12 +296,12 @@
       h("div", { class: "pl-actions" },
         h("button", { type: "button", class: "button", onclick: doSave }, "Save"),
         !isNew ? h("button", { type: "button", class: "small-btn danger", onclick: () => {
-          if (!confirm(`Delete ${name} completely?\n\nThis removes ${name} from your class list and from every tool on this device: attendance, grades, behavior & notes, phone log, student support, seating, bubble sheets and student info.`)) return;
+          if (!confirm(`Delete ${name} from the class list and every tool on this device?`)) return;
           if (!confirm(`Are you sure? Everything saved for ${name} will be gone.`)) return;
           deleteStudentEverywhere(name); load(); overlay.remove(); if (panels.all) drawAll(); if (after) after(null);
           alert(`${name} was deleted.`);
         } }, "Delete student") : null,
-        !isNew ? h("button", { type: "button", class: "small-btn danger", onclick: () => { if (confirm(`Clear all info for ${name}? (They stay in your class list.)`)) { delete S.rows[name]; save(); overlay.remove(); if (panels.all) drawAll(); } } }, "Clear this student's info") : null)));
+        !isNew ? h("button", { type: "button", class: "small-btn danger", onclick: () => { if (confirm(`Clear all info for ${name}? (Stays in the class list.)`)) { delete S.rows[name]; save(); overlay.remove(); if (panels.all) drawAll(); } } }, "Clear this student's info") : null)));
     document.body.appendChild(overlay);
     (isNew ? nameIn : (inputs[S.fields[0].key] || nameIn)).focus();
   }
@@ -329,13 +333,12 @@
         report(importRows(await Classroom.readSheetRows(f), addChk.checked));
       } catch (e) { msg.className = "status err"; msg.textContent = e.message; }
     });
-    const paste = h("textarea", { rows: "6", placeholder: "Copy rows from Excel or Google Sheets (with the heading row) and paste here.\nFirst Name\tLast Name\tBirthday\tMother's cell\nAvi\tCohen\t3/14/2015\t848-555-1234" });
+    const paste = h("textarea", { rows: "6", placeholder: "Paste rows, with the heading row" });
     p.appendChild(h("div", { class: "card" },
       h("h2", { class: "section-title" }, "Load Student Info"),
-      h("p", { class: "help" }, "Upload an Excel sheet (or CSV) with one row per student. The first row should have headings. The names can be one column (“Student”) or two (“First Name”, “Last Name”). Any other columns are loaded too: birthday, mother's / father's name, cell, email, home phone, address, allergies… Columns that don't match a field get a new field of their own."),
       h("button", { type: "button", class: "cr-upload", onclick: () => file.click() },
         h("span", { class: "cr-upload-icon", html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg>' }),
-        h("span", null, h("strong", null, "Upload Excel sheet"), h("small", null, ".xlsx or .csv — loads every column"))), file,
+        h("span", null, h("strong", null, "Upload Excel sheet"), h("small", null, ".xlsx or .csv, headings in row 1"))), file,
       h("details", { class: "pz-more" }, h("summary", null, "Or paste rows from a spreadsheet"), paste,
         h("div", { class: "actions", style: "margin-top:8px" }, h("button", { type: "button", class: "small-btn", onclick: () => {
           try { if (!paste.value.trim()) throw new Error("Paste some rows first."); const rows = window.Classroom ? Classroom._test.parseDelimited(paste.value) : paste.value.split("\n").map(l => l.split("\t")); report(importRows(rows, addChk.checked)); paste.value = ""; }
@@ -343,9 +346,7 @@
         } }, "Load pasted rows"))),
       h("label", { class: "check-line", style: "margin-top:12px" }, addChk, " Add new names to my class list (used by every tool)"),
       msg,
-      h("p", { class: "help", style: "margin-top:14px" }, "Loading again adds to what's there: filled-in cells replace the old value, empty cells leave it alone. To type info for one student, use All Students → Edit.")));
-    p.appendChild(h("div", { class: "card" }, h("h2", { class: "section-title" }, "Private"),
-      h("p", { class: "help", style: "margin:0" }, "Student info is saved only in this browser on this device — never posted on the website. Use Settings → Backup to copy it to another computer.")));
+      h("p", { class: "help", style: "margin-top:14px" }, "Empty cells don't erase existing info.")));
   }
 
   function drawFields() {
@@ -384,28 +385,29 @@
     });
     p.appendChild(h("div", { class: "card" },
       h("h2", { class: "section-title" }, "Fields"),
-      h("p", { class: "help" }, "The info you keep for each student. Rename, reorder, change the kind (phones become tap-to-call, emails tap-to-email, birthdays show on your home page), or hide a field from the cards."),
       list,
       h("div", { class: "actions" },
         h("button", { type: "button", class: "button secondary", onclick: () => { S.fields.push({ key: "f_" + Date.now().toString(36), label: "New field", type: "text" }); save(); fill(); const ins = list.querySelectorAll("input[type=text]"); ins[ins.length - 1].select(); } }, "+ Add field"),
-        h("button", { type: "button", class: "small-btn", onclick: () => { if (!confirm("Put the fields back to the original list? Info in fields you added is kept only if you add the field again.")) return; S.fields = DEFAULT_FIELDS(); save(); fill(); } }, "Reset fields"))));
+        h("button", { type: "button", class: "small-btn", onclick: () => { if (!confirm("Reset to the original fields?")) return; S.fields = DEFAULT_FIELDS(); save(); fill(); } }, "Reset fields"))));
     p.appendChild(h("div", { class: "card" },
       h("h2", { class: "section-title" }, "Backup"),
-      h("p", { class: "help" }, "Student info is private: saved only in this browser. Download a backup now and then, and use Restore to move it to another computer."),
+      h("p", { class: "help" }, "Saved only on this device — back it up now and then."),
       h("div", { class: "actions" },
         h("button", { type: "button", class: "button secondary", onclick: () => {
           const a = h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], { type: "application/json" })), download: `Student Info backup ${new Date().toISOString().slice(0, 10)}.json` });
           document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 500);
         } }, "Download backup"),
-        h("button", { type: "button", class: "button secondary", onclick: () => restore.click() }, "Restore backup"), restore,
-        h("button", { type: "button", class: "small-btn danger", onclick: () => { if (confirm("Delete ALL student info on this device? (Your class list stays.)")) { S.rows = {}; save(); alert("Student info cleared."); } } }, "Delete all student info"))));
+        dropMenu("More", [
+          ["Restore backup…", () => restore.click()],
+          ["Delete all student info", () => { if (confirm("Delete ALL student info on this device? (Class list stays.)")) { S.rows = {}; save(); alert("Student info cleared."); } }, "danger"]]),
+        restore)));
   }
 
   function open(container) {
     root = container; load();
     root.innerHTML = "";
     root.appendChild(h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "Student Info"),
-      h("p", { class: "help", style: "margin:0" }, "Birthdays, parents, phone numbers and more. Saved only on this device — never posted on the website.")));
+      h("p", { class: "help", style: "margin:0" }, "Saved only on this device.")));
     tabsEl = h("div", { class: "pl-tabs", role: "tablist" });
     TABS.forEach(([k, label]) => tabsEl.appendChild(h("button", { type: "button", role: "tab", "data-tab": k, onclick: () => show(k) }, label)));
     root.appendChild(tabsEl);

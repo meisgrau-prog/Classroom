@@ -14,14 +14,14 @@
     ["behavior", "Behavior & Notes", "BehaviorNotes", ["transcript.js", "behavior.js"]],
     ["pdfjoin", "PDF Tools", "PdfJoiner", ["pdfjoin.js"]],
     ["reports", "Reports", "Reports", ["transcript.js", "reports.js"]],
-    ["presenter", "Quiz Presenter", "QuizPresenter", ["presenter.js"]],
     ["bubbles", "Bubble Sheets", "BubbleSheets", ["bubbles.js"]],
     ["attendance", "Attendance", "Attendance", ["attendance.js"]],
-    ["seating", "Seating Chart", "SeatingChart", []]
+    ["seating", "Seating Chart", "SeatingChart", []],
+    ["lessons", "Lesson Plans", "LessonPlan", ["lessonplan.js"]]
   ];
-  const CLASSROOM = [["students", "Students"], ["notes", "Notes & Incidents"], ["groups", "Group Maker"], ["number", "Random Number"], ["picker", "Random Student"], ["raffle", "Raffle"], ["prizes", "Prize Boxes"], ["timer", "Timer"], ["dreidel", "Dreidel"]];
+  const CLASSROOM = [["students", "Students"], ["groups", "Group Maker"], ["number", "Random Number"], ["picker", "Random Student"], ["raffle", "Raffle"], ["prizes", "Prize Boxes"], ["timer", "Timer"], ["dreidel", "Dreidel"], ["presenter", "Quiz Presenter"]];
   const CLASS_LIST = ["classroom_students_v1"];
-  const RECORDS = ["teacher_seating_v1", "teacher_attendance_v1", "teacher_phone_log_v1", "teacher_gradebook_v1", "teacher_student_info_v1", "teacher_support_v1", "teacher_behavior_v1", "classroom_raffle_v1", "teacher_prizes_v1", "teacher_reports_v1", "teacher_bubbles_v1", "teacher_presenter_v1"];
+  const RECORDS = ["teacher_seating_v1", "teacher_attendance_v1", "teacher_phone_log_v1", "teacher_gradebook_v1", "teacher_student_info_v1", "teacher_support_v1", "teacher_behavior_v1", "classroom_raffle_v1", "teacher_prizes_v1", "teacher_reports_v1", "teacher_bubbles_v1", "teacher_presenter_v1", "teacher_lessons_v1"];
 
   const cache = {};
   async function get(path) {
@@ -116,6 +116,7 @@
     if (kind === "teacher") {
       const cls = [...doc.querySelectorAll("script")].find(s => s.textContent.startsWith("/* classroom.js */"));
       const t = doc.createElement("script"); t.textContent = "/* timer.js */\n" + safe(await get("timer.js")); cls.before(t);
+      if (!one || key === "presenter") { const q = doc.createElement("script"); q.textContent = "/* presenter.js */\n" + safe(await get("presenter.js")); cls.before(q); }
     }
     // Classroom Tools' Dreidel game, inside the file
     const clsScript = [...doc.querySelectorAll("script")].find(s => s.textContent.startsWith("/* classroom.js */"));

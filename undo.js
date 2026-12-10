@@ -14,7 +14,8 @@
     teacher_support_v1: { section: "support", name: "Student Support", describe: descSupport },
     teacher_behavior_v1: { section: "behavior", name: "Behavior & Notes", describe: descBehavior },
     teacher_attendance_v1: { section: "attendance", name: "Attendance", describe: descAttendance },
-    teacher_seating_v1: { section: "seating", name: "Seating Chart", describe: () => "Changed the seating chart" }
+    teacher_seating_v1: { section: "seating", name: "Seating Chart", describe: () => "Changed the seating chart" },
+    teacher_lessons_v1: { section: "lessons", name: "Lesson Plans", describe: () => "Changed lesson plans or tasks" }
   };
   const KEEP = 30, MAX_BYTES = 1500000, MERGE_MS = 4000;
   const ls = window.localStorage;
@@ -86,6 +87,12 @@
     if (ch.length === 1) return ch[0][2] ? `Marked ${ch[0][1]} ${L[ch[0][2]]} on ${day(ch[0][0])}` : `Cleared ${ch[0][1]} on ${day(ch[0][0])}`;
     const nDays = new Set(ch.map(c => c[0])).size;
     if (ch.length) return nDays === 1 ? `Changed attendance for ${ch.length} students on ${day(ch[0][0])}` : `Changed ${ch.length} attendance marks over ${nDays} days`;
+    // period-by-period marks: periods[date][period][student]
+    const pa = (parse(prev) || {}).periods || {}, pb = (parse(next) || {}).periods || {}, pc = [];
+    new Set([...Object.keys(pa), ...Object.keys(pb)]).forEach(d => { const x = pa[d] || {}, y = pb[d] || {}; new Set([...Object.keys(x), ...Object.keys(y)]).forEach(per => { const u = x[per] || {}, v = y[per] || {}; new Set([...Object.keys(u), ...Object.keys(v)]).forEach(n => { if (u[n] !== v[n]) pc.push([d, n, v[n], per]); }); }); });
+    if (pc.length === 1) return pc[0][2] ? `Marked ${pc[0][1]} ${L[pc[0][2]]} in ${pc[0][3]} on ${day(pc[0][0])}` : `Cleared ${pc[0][1]} in ${pc[0][3]} on ${day(pc[0][0])}`;
+    if (pc.length) { const pers = new Set(pc.map(c => c[3])); return pers.size === 1 && new Set(pc.map(c => c[0])).size === 1 ? `Changed ${pc[0][3]} attendance for ${pc.length} students on ${day(pc[0][0])}` : `Changed ${pc.length} period attendance marks`; }
+    if (JSON.stringify((parse(prev) || {}).pset) !== JSON.stringify((parse(next) || {}).pset)) return "Changed attendance periods";
     return "Changed attendance notes";
   }
   function descGrades(prev, next) {

@@ -927,6 +927,60 @@ function sortStudents(list) {
     row.append(box, txt); return row;
   };
 })();
+// Drag and drop a file anywhere there's an "upload" button: drop it on that card (or form) and it's used just like choosing it.
+(function () {
+  const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes("Files");
+  const ZONE = ".card, .pl-form, .cr-view, .tt-panel, section, dialog, form";
+  const inputsIn = z => [...z.querySelectorAll('input[type="file"]')].filter(i => !i.disabled && !i.hasAttribute("capture"));
+  function zoneFor(t) {
+    for (let el = t && t.closest ? t.closest(ZONE) : null; el; el = el.parentElement && el.parentElement.closest(ZONE)) {
+      if (inputsIn(el).length) return el;
+    }
+    return null;
+  }
+  const fits = (f, accept) => !accept || accept.split(",").map(a => a.trim().toLowerCase()).filter(Boolean).some(a =>
+    a.startsWith(".") ? f.name.toLowerCase().endsWith(a) : a.endsWith("/*") ? (f.type || "").startsWith(a.slice(0, -1)) : (f.type || "") === a);
+  let lit = null;
+  const light = z => { if (lit === z) return; if (lit) lit.classList.remove("drop-ready"); lit = z; if (z) z.classList.add("drop-ready"); };
+  document.addEventListener("dragover", e => {
+    if (!hasFiles(e)) return;
+    const z = zoneFor(e.target); light(z);
+    e.preventDefault();                                   // also stops the browser from opening a dropped file and leaving the page
+    if (e.dataTransfer) e.dataTransfer.dropEffect = z ? "copy" : "none";
+  });
+  document.addEventListener("dragleave", e => { if (!e.relatedTarget || e.relatedTarget === document.documentElement) light(null); });
+  document.addEventListener("drop", e => {
+    if (!hasFiles(e)) return;
+    light(null);
+    if (e.defaultPrevented) return;                       // a tool with its own drop area already took it
+    e.preventDefault();
+    const z = zoneFor(e.target); if (!z) return;
+    const files = [...e.dataTransfer.files]; if (!files.length) return;
+    const ins = inputsIn(z);
+    const inp = ins.find(i => files.every(f => fits(f, i.accept))) || ins.find(i => files.some(f => fits(f, i.accept)));
+    if (!inp) { alert("That kind of file can't be used here. Try: " + ins.map(i => i.accept).filter(Boolean).join(", ")); return; }
+    const use = inp.multiple ? files.filter(f => fits(f, inp.accept)) : [files.find(f => fits(f, inp.accept))];
+    try { const dt = new DataTransfer(); use.forEach(f => dt.items.add(f)); inp.files = dt.files; } catch { return; }
+    inp.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+})();
+// A compact drop-down menu of actions: dropMenu("Import", [["From Excel…", fn], ["From a backup…", fn], el, …], { cls: "secondary" })
+// Items are [label, onclick] pairs or ready-made elements. Any hidden file inputs can sit next to it in the same card.
+function dropMenu(label, items, opts = {}) {
+  const d = document.createElement("details"); d.className = "dd-menu" + (opts.right ? " right" : "");
+  const sum = document.createElement("summary"); sum.className = "button " + (opts.cls || "secondary"); sum.textContent = label; d.appendChild(sum);
+  const list = document.createElement("div"); list.className = "dd-list"; list.setAttribute("role", "menu");
+  items.filter(Boolean).forEach(it => {
+    let el = it;
+    if (Array.isArray(it)) { el = document.createElement("button"); el.type = "button"; el.textContent = it[0]; el.addEventListener("click", e => { d.open = false; it[1](e); }); if (it[2]) el.className = it[2]; }
+    else el.addEventListener("click", () => { d.open = false; });
+    el.setAttribute("role", "menuitem"); list.appendChild(el);
+  });
+  d.appendChild(list);
+  document.addEventListener("click", e => { if (d.open && !d.contains(e.target)) d.open = false; });
+  d.addEventListener("keydown", e => { if (e.key === "Escape") { d.open = false; sum.focus(); } });
+  return d;
+}
 // How a student's name is shown in lists: "Last, First" (lists are in ABC order by last name). The saved name itself never changes.
 function listName(n) {
   const p = studentNameParts(n);
@@ -1139,3 +1193,66 @@ const TeacherPrefs = (() => {
   if (typeof document !== "undefined") document.addEventListener("DOMContentLoaded", () => { start(); });
   return { pull, push, collect, start };
 })();
+
+/* ---------- Drop-down menus always open fully on screen ----------
+   Any open menu that would run under the side menu or off the edge of the
+   window is slid sideways (CSS "translate", so the menus' own animations still work). */
+(function () {
+  const SEL = ".tt-group.open .tt-menu, .ms-dd.open > .ms-dd-panel, .dd-menu[open] > .dd-list, .ud-menu:not(.hidden)";
+  function leftEdge() {
+    const s = document.querySelector("body.tshell > .ts-side");
+    if (!s || !s.offsetParent && getComputedStyle(s).position !== "fixed") return 8;
+    const r = s.getBoundingClientRect();
+    return r.height > window.innerHeight * .5 && r.right > 0 ? r.right + 8 : 8; // a top bar on phones doesn't count
+  }
+  function fit() {
+    const L = leftEdge(), R = document.documentElement.clientWidth - 8;
+    document.querySelectorAll(SEL).forEach(m => {
+      m.style.translate = ""; m.style.removeProperty("--dd-shift");
+      const r = m.getBoundingClientRect(); if (!r.width) return;
+      let dx = 0;
+      if (r.right > R) dx = R - r.right;
+      if (r.left + dx < L) dx = L - r.left;
+      if (dx) { m.style.translate = Math.round(dx) + "px 0"; m.style.setProperty("--dd-shift", Math.round(dx) + "px"); }
+    });
+  }
+  const soon = () => { requestAnimationFrame(fit); setTimeout(fit, 60); };
+  document.addEventListener("click", soon);
+  document.addEventListener("toggle", soon, true);
+  document.addEventListener("keyup", soon);
+  document.addEventListener("mouseover", e => { if (e.target.closest && e.target.closest(".tt-group, .ms-dd, .dd-menu")) soon(); });
+  window.addEventListener("resize", soon);
+  window.fitMenus = fit;
+})();
+
+/* ---------- The one student picker used everywhere ----------
+   studentPicker(sel) → [Find a student…] [‹] [drop-down A–Z] [›]
+   Works on any <select> of students (options with an empty value, like "Everyone", are skipped
+   by the arrows). The select is moved inside the picker right after the caller places both. */
+function studentPicker(sel, opts = {}) {
+  const mk = (t, lab) => { const b = document.createElement("button"); b.type = "button"; b.className = "stu-nav"; b.textContent = t; b.setAttribute("aria-label", lab); b.title = lab; return b; };
+  const prev = mk("‹", "Previous student"), next = mk("›", "Next student");
+  const wrap = document.createElement("span"); wrap.className = "stu-pick" + (opts.cls ? " " + opts.cls : "");
+  const search = selectSearch(sel, opts); search.classList.add("stu-pick-search");
+  wrap.append(search, prev, next);
+  const list = () => [...sel.options].filter(o => o.value && !o.disabled);
+  function update() {
+    const L = list(), i = L.findIndex(o => o.value === sel.value);
+    prev.disabled = i <= 0; next.disabled = !L.length || i >= L.length - 1;
+  }
+  function step(d) {
+    const L = list(); if (!L.length) return;
+    const i = L.findIndex(o => o.value === sel.value);
+    const j = i < 0 ? (d > 0 ? 0 : L.length - 1) : Math.max(0, Math.min(L.length - 1, i + d));
+    if (j === i) return;
+    sel.value = L[j].value; sel.dispatchEvent(new Event("change", { bubbles: true })); update();
+  }
+  prev.addEventListener("click", () => step(-1)); next.addEventListener("click", () => step(1));
+  sel.addEventListener("change", update);
+  new MutationObserver(update).observe(sel, { childList: true, subtree: true });
+  sel.classList.add("stu-pick-sel");
+  const place = () => { if (sel.parentNode === wrap) return; if (sel.parentNode) sel.parentNode.insertBefore(wrap, sel); wrap.insertBefore(sel, next); update(); };
+  queueMicrotask(place); setTimeout(place, 0);
+  update(); wrap.update = update; wrap.select = sel;
+  return wrap;
+}

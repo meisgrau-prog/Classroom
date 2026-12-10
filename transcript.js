@@ -168,14 +168,36 @@
     const taken = c.P + c.A + c.L + c.E;
     return { c, taken, list, pct: taken - c.E > 0 ? Math.round((c.P + c.L) / (taken - c.E) * 1000) / 10 : null };
   }
+  // period-by-period marks: S.periods = { date: { period name: { student: P|A|L|E } } }
+  const orderPeriods = names => window.Attendance && Attendance.orderPeriods ? Attendance.orderPeriods(names) : names.slice().sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  function periodNames(from, to) { const P = (read("teacher_attendance_v1") || {}).periods || {}, s = new Set(); Object.keys(P).forEach(d => { if (d >= from && d <= to) Object.keys(P[d] || {}).forEach(n => s.add(n)); }); return orderPeriods([...s]); }
+  function periodData(name, from, to, only) {
+    const P = (read("teacher_attendance_v1") || {}).periods || {}, c = { P: 0, A: 0, L: 0, E: 0 }, by = {}, list = [];
+    const order = periodNames(from, to);
+    Object.keys(P).sort().forEach(d => { if (d < from || d > to) return;
+      order.forEach(per => { if (only && !only.includes(per)) return; const v = ((P[d] || {})[per] || {})[name]; if (!v || !(v in c)) return;
+        c[v]++; (by[per] || (by[per] = { P: 0, A: 0, L: 0, E: 0 }))[v]++; list.push({ date: d, period: per, status: v }); }); });
+    const taken = c.P + c.A + c.L + c.E;
+    return { c, taken, by, list, order: order.filter(p => by[p]), pct: taken - c.E > 0 ? Math.round((c.P + c.L) / (taken - c.E) * 1000) / 10 : null };
+  }
+  function periodBlock(name, from, to) {
+    const D = periodData(name, from, to); if (!D.taken) return null;
+    const pc = x => { const t = x.P + x.A + x.L + x.E - x.E; return t > 0 ? Math.round((x.P + x.L) / t * 1000) / 10 : null; };
+    const pctCell = v => h("td", { class: "num" }, v == null ? "—" : h("span", { class: "tp-pct " + (v >= 95 ? "g" : v >= 85 ? "y" : "r") }, v + "%"));
+    return h("div", { class: "tp-sub tp-periods" }, h("h4", null, "By period"),
+      table(["Period", ...["Present", "Absent", "Late", "Excused"].map(t => ({ t, cls: "num" })), { t: "Attendance", cls: "num" }],
+        D.order.map(per => { const x = D.by[per]; return h("tr", null, h("td", null, per), ["P", "A", "L", "E"].map(k => h("td", { class: "num" }, String(x[k]))), pctCell(pc(x))); })
+          .concat(D.order.length > 1 ? [h("tr", { class: "tp-total" }, h("td", { class: "strong" }, "All periods"), ["P", "A", "L", "E"].map(k => h("td", { class: "num strong" }, String(D.c[k]))), pctCell(D.pct))] : []), "tp-compact"));
+  }
   function attendanceSection(name, from, to, notes) {
     const D = attendanceData(name, from, to);
-    if (!D.taken) return section("Attendance", null, h("p", { class: "tp-empty" }, "No attendance taken for these dates."));
+    if (!D.taken) { const pb = periodBlock(name, from, to); return section("Attendance", null, pb ? null : h("p", { class: "tp-empty" }, "No attendance taken for these dates."), pb); }
     return section("Attendance", `${D.taken} school day${D.taken === 1 ? "" : "s"} recorded`,
       table(["Present", "Absent", "Late", "Excused", { t: "Attendance", cls: "num" }].map(x => typeof x === "string" ? { t: x, cls: "num" } : x),
         [h("tr", null, ["P", "A", "L", "E"].map(k => h("td", { class: "num strong" }, String(D.c[k]))), h("td", { class: "num" }, h("span", { class: "tp-pct " + (D.pct >= 95 ? "g" : D.pct >= 85 ? "y" : "r") }, D.pct + "%")))], "tp-compact"),
       D.list.length ? h("div", { class: "tp-sub" }, h("h4", null, "Days absent, late or excused"),
-        table(["Date", "Status", notes ? "Note" : null].filter(Boolean), D.list.map(x => h("tr", null, h("td", { class: "tp-date" }, fmtDate(x.date)), h("td", null, h("span", { class: "tp-att " + x.status }, ATT[x.status])), notes ? h("td", { class: "tp-note" }, x.note) : null)), "tp-compact")) : null);
+        table(["Date", "Status", notes ? "Note" : null].filter(Boolean), D.list.map(x => h("tr", null, h("td", { class: "tp-date" }, fmtDate(x.date)), h("td", null, h("span", { class: "tp-att " + x.status }, ATT[x.status])), notes ? h("td", { class: "tp-note" }, x.note) : null)), "tp-compact")) : null,
+      periodBlock(name, from, to));
   }
 
   /* ---------- Behavior & notes ---------- */
@@ -298,8 +320,8 @@
     wrap.appendChild(h("div", { class: "tc-plot" }, svg, tip));
     const fileName = (o.fileName || o.title).replace(/[\\/:*?"<>|]+/g, "-");
     wrap.querySelector(".tc-title").appendChild(h("span", { class: "tc-tools" },
-      h("button", { type: "button", class: "small-btn", title: "Save this graph as a picture (PNG)", onclick: () => savePng(svg, o, fileName) }, "⬇ Picture"),
-      h("button", { type: "button", class: "small-btn", title: "Download the numbers for Excel", onclick: () => {
+      h("button", { type: "button", class: "small-btn", title: "PNG", onclick: () => savePng(svg, o, fileName) }, "⬇ Picture"),
+      h("button", { type: "button", class: "small-btn", title: "CSV", onclick: () => {
         const q = v => /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
         const lines = [["When", ...o.series.map(s => s.name + (o.unit ? " (" + o.unit + ")" : ""))].map(q).join(",")].concat(o.labels.map((l, i) => [o.longs[i], ...o.series.map(s => s.values[i] == null ? "" : String(s.values[i]))].map(q).join(",")));
         const a = h("a", { href: URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv" })), download: fileName + ".csv" }); document.body.appendChild(a); a.click(); a.remove(); } }, "⬇ Excel")));
@@ -392,8 +414,8 @@
     const names = students();
     const overlay = h("div", { class: "pl-overlay", onclick: e => { if (e.target === overlay) overlay.remove(); } });
     const who = h("select", { class: "pl-select", "aria-label": "Student" },
-      opts.allowAll !== false ? h("option", { value: "__summary" }, `Whole class — one summary page (all grades & attendance)`) : null,
-      opts.allowAll !== false ? h("option", { value: "__all" }, `All students (${names.length}) — one page each`) : null,
+      opts.allowAll !== false ? h("option", { value: "__summary" }, `Whole class — summary page`) : null,
+      opts.allowAll !== false ? h("option", { value: "__all" }, `All students (${names.length})`) : null,
       names.map(n => h("option", { value: n, selected: n === opts.student ? true : null }, listName(n))));
     if (opts.student) who.value = opts.student;
     const from = h("input", { type: "date", class: "pl-dt", value: opts.from || schoolYearStart() }), to = h("input", { type: "date", class: "pl-dt", value: opts.to || today() });
@@ -402,11 +424,11 @@
     const checks = SECTIONS.map(([k, l]) => { const c = h("input", { type: "checkbox", "data-k": k }); c.checked = chosen.has(k); return h("label", { class: "check-line tp-opt" }, c, " " + l); });
     const notes = h("input", { type: "checkbox" }); notes.checked = opts.notes !== false;
     const summary = h("input", { type: "checkbox" }); summary.checked = !!opts.summary;
-    const sumLine = h("label", { class: "check-line tp-opt" }, summary, " Start with a one-page class summary (when printing all students)");
+    const sumLine = h("label", { class: "check-line tp-opt" }, summary, " Start with a class summary page");
     const msg = h("p", { class: "status err" });
     overlay.appendChild(h("div", { class: "pl-form tp-dialog" },
       h("div", { class: "pl-form-head" }, h("div", null, h("small", null, "Print"), h("h2", null, opts.title || "Student Report")), h("button", { type: "button", class: "pl-x", "aria-label": "Close", onclick: () => overlay.remove() }, "×")),
-      h("p", { class: "pl-label" }, "Student"), who, names.length > 6 ? selectSearch(who) : null,
+      h("p", { class: "pl-label" }, "Student"), who, studentPicker(who),
       h("p", { class: "pl-label" }, "Dates"),
       h("div", { class: "tp-dates" }, from, h("span", null, "to"), to,
         h("span", { class: "pl-seg" },
@@ -414,7 +436,7 @@
           h("button", { type: "button", class: "pl-seg-btn", onclick: () => { const d = new Date(); preset(iso(new Date(d.getFullYear(), d.getMonth(), 1)), today()); } }, "This month"),
           h("button", { type: "button", class: "pl-seg-btn", onclick: () => preset("2000-01-01", today()) }, "Everything"))),
       h("p", { class: "pl-label" }, "Include"), h("div", { class: "tp-opts" }, checks),
-      h("label", { class: "check-line tp-opt" }, notes, " Include private notes (call notes, support notes, behavior notes)"),
+      h("label", { class: "check-line tp-opt" }, notes, " Include private notes"),
       sumLine, msg,
       h("div", { class: "pl-actions" },
         h("button", { type: "button", class: "button secondary", onclick: () => overlay.remove() }, "Cancel"),
@@ -456,5 +478,5 @@
   }
   document.addEventListener("DOMContentLoaded", () => { addPrintButtons(); new MutationObserver(addPrintButtons).observe(document.body, { childList: true, subtree: true }); });
 
-  window.TeacherPrint = { trendsSection, trendData, printTrends, behaviorData, behaviorSection, classSummary, attendanceData, attendanceSection, dialog, report, printPages, infoSection, gradesSection, callsSection, supportSection, goalsSection, goalsData, gradeData, callsData, supportData, infoData, students, absentToday, schoolYearStart, today, fmtDate, pretty, tone };
+  window.TeacherPrint = { trendsSection, trendData, printTrends, behaviorData, behaviorSection, classSummary, attendanceData, attendanceSection, periodData, periodNames, dialog, report, printPages, infoSection, gradesSection, callsSection, supportSection, goalsSection, goalsData, gradeData, callsData, supportData, infoData, students, absentToday, schoolYearStart, today, fmtDate, pretty, tone };
 })();

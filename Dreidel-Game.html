@@ -182,6 +182,49 @@ body.fs-lock { overflow: hidden; }
   .set-row > span:first-child { min-width: 0; flex-basis: 100%; }
   .actions { margin-left: 0; }
 }
+
+/* ---------- many teams: two columns, smaller cards, a "⋯" menu for the buttons ---------- */
+.team .more-b { display: none; position: absolute; right: 6px; bottom: 6px; width: 30px; height: 26px; border: 1px solid var(--line); border-radius: 7px; background: var(--cream-2); color: var(--navy); font: 700 1rem/1 system-ui, sans-serif; cursor: pointer; padding: 0; }
+.team .tmenu { display: none; position: absolute; right: 4px; bottom: 36px; z-index: 5; flex-direction: column; min-width: 140px; padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 24px rgba(0,0,0,.3); }
+.team.menu-open .tmenu { display: flex; }
+.team .tmenu button { border: 0; background: none; text-align: left; padding: 8px 10px; border-radius: 7px; font: 600 .9rem system-ui, sans-serif; color: var(--navy); cursor: pointer; white-space: nowrap; }
+.team .tmenu button:hover { background: var(--cream-2); }
+.team .tmenu .danger { color: var(--red); }
+.teams.lots { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.teams.lots .team { padding: 10px 10px 8px; }
+.teams.lots .team .amt { font-size: 1.8rem; }
+.teams.lots .team .row, .teams.lots .team .x { display: none; }
+.teams.lots .team .more-b { display: block; }
+.teams.lots .add-team { min-height: 90px; }
+/* full screen with many teams: a wider side panel with two columns that always fit */
+.stage.many-teams:fullscreen, .stage.many-teams.fake-fs { grid-template-columns: minmax(0, 1fr) clamp(300px, 36vw, 560px); }
+.stage:fullscreen .teams.many, .stage.fake-fs .teams.many { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); gap: 1vh 10px; overflow: visible; padding-top: 12px; }
+.stage:fullscreen .teams.many .add-team, .stage.fake-fs .teams.many .add-team { display: none; }
+.stage:fullscreen .teams.many .team, .stage.fake-fs .teams.many .team { min-height: 0; max-height: none; padding: .6vh 8px; border-top-width: 4px; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); align-items: center; }
+.stage:fullscreen .teams.many .team .tname, .stage.fake-fs .teams.many .team .tname { font-size: clamp(.75rem, calc(30vh / var(--rows)), 1.3rem); padding: 0 2px; }
+.stage:fullscreen .teams.many .team .amt, .stage.fake-fs .teams.many .team .amt { font-size: clamp(1rem, calc(42vh / var(--rows)), 3rem); margin: 0 2px; }
+.stage:fullscreen .teams.many .team .amt, .stage.fake-fs .teams.many .team .amt { white-space: nowrap; line-height: 1; overflow: hidden; text-overflow: ellipsis; }
+.stage:fullscreen .teams.many .team .amt small, .stage.fake-fs .teams.many .team .amt small { font-size: max(.7rem, .36em); }
+.stage:fullscreen .teams.many .team .tname, .stage.fake-fs .teams.many .team .tname { line-height: 1.15; }
+.stage:fullscreen .teams.many .team .row, .stage.fake-fs .teams.many .team .row, .stage:fullscreen .teams.many .team .x, .stage.fake-fs .teams.many .team .x { display: none; }
+.stage:fullscreen .teams.many .team .more-b, .stage.fake-fs .teams.many .team .more-b { display: block; position: static; grid-column: 2; grid-row: 1 / 3; align-self: center; }
+.stage:fullscreen .teams.many .team .tmenu, .stage.fake-fs .teams.many .team .tmenu { bottom: auto; top: 100%; }
+.stage:fullscreen .teams.many .team .badge, .stage.fake-fs .teams.many .team .badge { font-size: .62rem; padding: 1px 6px; top: -9px; }
+.stage:fullscreen .teams.many .team.now, .stage.fake-fs .teams.many .team.now { transform: none; }
+.stage:fullscreen .teams.many .team .flash, .stage.fake-fs .teams.many .team .flash { top: 2px; right: 40px; font-size: 1rem; }
+@media (max-aspect-ratio: 1/1) {
+  .stage.many-teams:fullscreen, .stage.many-teams.fake-fs { grid-template-columns: 1fr; }
+  .stage.many-teams:fullscreen .coins, .stage.many-teams.fake-fs .coins { display: none; }
+  .stage:fullscreen .teams.many, .stage.fake-fs .teams.many { grid-template-columns: 1fr 1fr; grid-template-rows: none; grid-auto-rows: max-content; align-content: start; max-height: 30vh; overflow: auto; padding-top: 10px; }
+  .stage:fullscreen .teams.many .team, .stage.fake-fs .teams.many .team { padding: 5px 8px; grid-template-rows: auto auto; min-height: max-content; }
+  .stage:fullscreen .teams.many .team .tname, .stage.fake-fs .teams.many .team .tname { font-size: .85rem; }
+  .stage:fullscreen .teams.many .team .amt, .stage.fake-fs .teams.many .team .amt { font-size: 1.35rem; line-height: 1.15; }
+}
+/* inside Classroom Tools: the game first, the buttons and settings under it */
+html.in-frame .wrap { display: flex; flex-direction: column; padding-top: 0; }
+html.in-frame .stage { order: -1; border-radius: 0 0 20px 20px; }
+html.in-frame header.top { margin-top: 4px; }
+html.in-frame .stage-top .fs-in { display: none; }
 @media (prefers-reduced-motion: reduce) { .team .flash { animation: none; } }
 @media print { body { background: #fff; } .stage { background: #fff; color: #000; } }
 </style>
@@ -408,7 +451,7 @@ body.fs-lock { overflow: hidden; }
       rig.classList.remove("fallen");
       (function frame(now) {
         const u = Math.min(1, (now - t0) / UPT), e = u * u * (3 - 2 * u);
-        D.theta = th0 * (1 - e) - 6 * Math.sin(Math.PI * u) * (1 - u); D.dx = dx0 * (1 - e); D.dz = 0;   // swings up, a tiny overshoot, settles
+        D.theta = th0 * (1 - e) - 6 * Math.sin(Math.PI * u) * (1 - u); D.dx = -118 * Math.sin(Math.max(0, D.theta) * Math.PI / 180); D.dz = 0;   // swings up in place, a tiny overshoot, settles
         draw(false);
         if (u < 1) standRaf = requestAnimationFrame(frame); else { D.theta = 0; D.dx = 0; draw(false); standRaf = 0; }
       })(t0);
@@ -425,6 +468,7 @@ body.fs-lock { overflow: hidden; }
     const k = 2.4, LIE = 90, SIDE = -90;                                          // -90: falls to the right
     const up0 = D.theta, upPhi = D.phi, upDx = D.dx, UP = up0 > 5 ? 700 : 0;      // lying from last time: it's stood up first
     rig.classList.remove("fallen"); rig.querySelectorAll(".face").forEach(f => f.classList.remove("win"));
+    const LEAN = 118, KEEP = .75; let wEnd = 0;
     const t0 = performance.now(); let prev = t0, lastQ = 0, phi = D.phi, rate = 0, thetaEnd = 0, phiEnd = 0, dxEnd = 0, dzEnd = 0, thud = false, faded = false;
     const ss = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
     let fallPlan = null;
@@ -439,7 +483,8 @@ body.fs-lock { overflow: hidden; }
         const u = t / T;
         D.theta = 2.5 + 17 * Math.pow(u, 2.6);                                     // wobbles more as it slows
         rate = 160 + 620 * u * u; phi += dt * rate; D.phi = phi;                   // and the wobble circles faster
-        const R = 3 + 11 * u; D.dx = R * Math.cos(phi * Math.PI / 180) * .7; D.dz = R * Math.sin(phi * Math.PI / 180) * .7;
+        const R = 2 + 5 * u, W = R * Math.cos(phi * Math.PI / 180) * .7; wEnd = W;
+        D.dx = W + KEEP * LEAN * Math.sin(D.phi * Math.PI / 180) * Math.sin(D.theta * Math.PI / 180); D.dz = R * Math.sin(phi * Math.PI / 180) * .7;   // the body stays near the middle; the tip does the wandering
         if (t < UP) { const e = ss(1 - t / UP); D.theta += (up0 - D.theta) * e; D.phi = upPhi + (D.phi - upPhi) * (1 - e); D.dx += (upDx - D.dx) * e; }
         thetaEnd = D.theta; phiEnd = D.phi; dxEnd = D.dx; dzEnd = D.dz;
         draw(w > 1100); requestAnimationFrame(frame); return;
@@ -455,7 +500,7 @@ body.fs-lock { overflow: hidden; }
         D.phi = phiEnd + rate * (FALL / 1000) * (v - v * v / 2) + P.fix * ss(v);
         D.theta = thetaEnd + P.s0 * v + (LIE - thetaEnd - P.s0) * v * v;           // gravity: keeps leaning, then faster and faster
         const e = ss(v), sinT = Math.sin(D.theta * Math.PI / 180);
-        D.dx = dxEnd * (1 - e) - 118 * (sinT - P.lean0 * (1 - e)); D.dz = dzEnd * (1 - e);   // stays in the middle of its spot
+        D.dx = wEnd * (1 - e) + (KEEP + (1 - KEEP) * e) * LEAN * Math.sin(D.phi * Math.PI / 180) * sinT; D.dz = dzEnd * (1 - e);   // falls in place: the body stays over its spot
         if (v > .45 && !faded) { faded = true; rig.querySelector(`.face[data-i="${idx}"]`).classList.add("win"); rig.classList.add("fallen"); }
         draw(false); requestAnimationFrame(frame); return;
       }
@@ -535,7 +580,9 @@ body.fs-lock { overflow: hidden; }
         <input class="tname" value="${esc(t.name)}" maxlength="40" aria-label="Team name" title="Click to change the name">
         <div class="amt">${S.unit === "dollars" ? "$" + t.amt : t.amt} <small>${S.unit === "dollars" ? "" : esc(unitName(t.amt))}${S.skipOut && t.amt <= 0 ? " · out" : ""}</small></div>
         <div class="row"><button type="button" class="m" aria-label="One less for ${esc(t.name)}">−</button><button type="button" class="p" aria-label="One more for ${esc(t.name)}">+</button>
-        ${i !== S.turn ? `<button type="button" class="go" title="Make it this team's turn">Their turn</button>` : ""}</div>`;
+        ${i !== S.turn ? `<button type="button" class="go" title="Make it this team's turn">Their turn</button>` : ""}</div>
+        <button type="button" class="more-b" aria-label="Options for ${esc(t.name)}" title="Options">⋯</button>
+        <div class="tmenu" role="menu"><button type="button" data-a="m">− One less</button><button type="button" data-a="p">+ One more</button>${i !== S.turn ? '<button type="button" data-a="go">Their turn</button>' : ""}<button type="button" data-a="name">Rename</button>${S.teams.length > 1 ? '<button type="button" data-a="x" class="danger">Remove team</button>' : ""}</div>`;
       const nm = card.querySelector(".tname");
       nm.addEventListener("change", () => { t.name = nm.value.replace(/\s+/g, " ").trim() || `Team ${i + 1}`; save(); render(); });
       nm.addEventListener("keydown", e => { if (e.key === "Enter") nm.blur(); });
@@ -543,8 +590,20 @@ body.fs-lock { overflow: hidden; }
       card.querySelector(".p").onclick = () => { snap(); t.amt++; save(); render(); };
       const go = card.querySelector(".go"); if (go) go.onclick = () => { S.turn = i; save(); render(); };
       const x = card.querySelector(".x"); if (x) x.onclick = () => removeTeam(i);
+      card.querySelector(".more-b").onclick = e => { e.stopPropagation(); const was = card.classList.contains("menu-open"); document.querySelectorAll(".team.menu-open").forEach(c => c.classList.remove("menu-open")); card.classList.toggle("menu-open", !was); };
+      card.querySelector(".tmenu").onclick = e => { const a = e.target.closest("[data-a]"); if (!a) return; e.stopPropagation(); card.classList.remove("menu-open");
+        const k = a.dataset.a;
+        if (k === "m") { if (t.amt > 0) { snap(); t.amt--; save(); render(); } }
+        else if (k === "p") { snap(); t.amt++; save(); render(); }
+        else if (k === "go") { S.turn = i; save(); render(); }
+        else if (k === "x") removeTeam(i);
+        else if (k === "name") { const v = prompt("Team name:", t.name); if (v != null && v.trim()) { t.name = v.replace(/\s+/g, " ").trim().slice(0, 40); save(); render(); } } };
       box.appendChild(card);
     });
+    const nT = S.teams.length;
+    box.classList.toggle("many", nT >= 6); box.classList.toggle("lots", nT >= 10);
+    box.style.setProperty("--rows", Math.ceil(nT / 2));
+    $("stage").classList.toggle("many-teams", nT >= 6);
     const add = document.createElement("button"); add.type = "button"; add.className = "add-team"; add.textContent = "+ Add a team"; add.onclick = addTeam; box.appendChild(add);
     // log
     const log = $("log"); log.innerHTML = S.log.length ? "" : '<li class="help">Nothing yet — spin the dreidel!</li>';
@@ -607,7 +666,16 @@ body.fs-lock { overflow: hidden; }
   const FS_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
   const EXIT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
   const isFull = () => document.fullscreenElement === stage || document.webkitFullscreenElement === stage || stage.classList.contains("fake-fs");
+  document.addEventListener("click", () => document.querySelectorAll(".team.menu-open").forEach(c => c.classList.remove("menu-open")));
   const inFrame = (() => { try { return window.parent !== window; } catch { return true; } })();
+  if (inFrame) {
+    document.documentElement.classList.add("in-frame");
+    // tell Classroom Tools how tall the game is, so its frame fits it (no scrolling inside the frame)
+    let lastH = 0;
+    const sendH = () => { if (stage.classList.contains("fake-fs")) return; const hgt = Math.ceil(document.querySelector(".wrap").getBoundingClientRect().height); if (Math.abs(hgt - lastH) > 2) { lastH = hgt; try { window.parent.postMessage({ dreidelH: hgt }, "*"); } catch {} } };
+    if (window.ResizeObserver) new ResizeObserver(sendH).observe(document.querySelector(".wrap"));
+    window.addEventListener("load", sendH); setTimeout(sendH, 300);
+  }
   const tellParent = on => { try { window.parent.postMessage({ dreidelFs: on }, "*"); } catch {} };
   window.addEventListener("message", e => { if (e.source === window.parent && e.data && e.data.dreidelFs === false && stage.classList.contains("fake-fs")) { stage.classList.remove("fake-fs"); document.body.classList.remove("fs-lock"); syncFs(); } });
   function enterFull() {

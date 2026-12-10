@@ -117,26 +117,28 @@
 
   function open(container) { root = container; load(); draw(); }
 
+  const smallMenu = (l, items, o) => { const m = dropMenu(l, items, o); Object.assign(m.querySelector("summary").style, { padding: "8px 14px", fontSize: ".9rem" }); return m; };
   function draw() {
     const c = chart(); root.innerHTML = "";
     root.appendChild(h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "Seating Chart"),
-      h("p", { class: "help", style: { margin: 0 } }, "Choose how the room is set up (desks or tables), then drag names into desks. Saved only on this device.")));
+      h("p", { class: "help", style: { margin: 0 } }, "Saved only on this device.")));
     // one tab per saved chart — click to switch; double-click to rename
     const go = id => { if (id === S.current) return; S.current = id; save(); selDesk = null; pickName = null; draw(); };
-    const addChart = () => { const n = prompt("Name for the new chart (e.g. “Gemara groups” or “Test seating”):", "Chart " + (S.charts.length + 1)); if (!n) return; const x = newChart(n.trim() || "New chart"); preset(x, "rows"); S.charts.push(x); S.current = x.id; save(); draw(); };
-    const saveCopy = () => { const n = prompt("Save this chart as a new chart named:", c.name + " (copy)"); if (!n) return; const x = JSON.parse(JSON.stringify(c)); x.id = uid(); x.name = n.trim() || c.name + " (copy)"; const map = {}; x.desks.forEach(d => { const o = d.id; d.id = uid(); map[o] = d.id; }); x.seats = Object.fromEntries(Object.entries(c.seats).map(([k, v]) => [map[k], v])); S.charts.push(x); S.current = x.id; save(); draw(); };
+    const addChart = () => { const n = prompt("New chart name:", "Chart " + (S.charts.length + 1)); if (!n) return; const x = newChart(n.trim() || "New chart"); preset(x, "rows"); S.charts.push(x); S.current = x.id; save(); draw(); };
+    const saveCopy = () => { const n = prompt("Name for the copy:", c.name + " (copy)"); if (!n) return; const x = JSON.parse(JSON.stringify(c)); x.id = uid(); x.name = n.trim() || c.name + " (copy)"; const map = {}; x.desks.forEach(d => { const o = d.id; d.id = uid(); map[o] = d.id; }); x.seats = Object.fromEntries(Object.entries(c.seats).map(([k, v]) => [map[k], v])); S.charts.push(x); S.current = x.id; save(); draw(); };
     const moveTab = d => { const i = S.charts.indexOf(c), j = i + d; if (j < 0 || j >= S.charts.length) return; [S.charts[i], S.charts[j]] = [S.charts[j], S.charts[i]]; save(); draw(); };
     root.appendChild(h("nav", { class: "sc-tabs", role: "tablist", "aria-label": "Seating charts" },
       S.charts.map(x => { const n = Object.keys(x.seats).length; return h("button", { type: "button", role: "tab", class: "sc-tab", "aria-selected": x.id === c.id ? "true" : "false", title: x.id === c.id ? "Double-click to rename" : "Open this chart", onclick: () => go(x.id), ondblclick: () => { const v = prompt("Rename this chart:", x.name); if (v && v.trim()) { x.name = v.trim(); save(); draw(); } } },
         h("span", { class: "sc-tab-name" }, x.name), h("small", null, `${n} seated · ${x.desks.length} desks`)); }),
-      h("button", { type: "button", class: "sc-tab sc-tab-add", onclick: addChart, title: "Make another seating chart" }, "+ New chart")));
+      h("button", { type: "button", class: "sc-tab sc-tab-add", onclick: addChart }, "+ New chart")));
     root.appendChild(h("div", { class: "card sc-bar" },
       h("div", { class: "sc-charts" }, h("strong", { class: "sc-cur" }, c.name), h("span", { class: "sc-saved" }, "✓ Saved"),
-        h("button", { type: "button", class: "small-btn", onclick: saveCopy, title: "Keep this chart as it is and save a copy you can change" }, "Save as a new chart"),
-        S.charts.length > 1 ? [h("button", { type: "button", class: "small-btn", "aria-label": "Move tab left", disabled: S.charts[0] === c ? true : null, onclick: () => moveTab(-1) }, "‹"),
-          h("button", { type: "button", class: "small-btn", "aria-label": "Move tab right", disabled: S.charts[S.charts.length - 1] === c ? true : null, onclick: () => moveTab(1) }, "›")] : null,
-        h("button", { type: "button", class: "small-btn", onclick: () => { const n = prompt("Rename this chart:", c.name); if (n) { c.name = n.trim() || c.name; save(); draw(); } } }, "Rename"),
-        S.charts.length > 1 ? h("button", { type: "button", class: "small-btn danger", onclick: () => { if (!confirm(`Delete the chart “${c.name}”?`)) return; S.charts = S.charts.filter(x => x !== c); S.current = S.charts[0].id; save(); draw(); } }, "Delete") : null),
+        smallMenu("Chart", [
+          ["Rename", () => { const n = prompt("Rename this chart:", c.name); if (n) { c.name = n.trim() || c.name; save(); draw(); } }],
+          ["Save as a new chart", saveCopy],
+          S.charts.length > 1 && S.charts[0] !== c ? ["Move tab left", () => moveTab(-1)] : null,
+          S.charts.length > 1 && S.charts[S.charts.length - 1] !== c ? ["Move tab right", () => moveTab(1)] : null,
+          S.charts.length > 1 ? ["Delete chart", () => { if (!confirm(`Delete the chart “${c.name}”?`)) return; S.charts = S.charts.filter(x => x !== c); S.current = S.charts[0].id; save(); draw(); }, "danger"] : null])),
       h("div", { class: "pl-seg sc-mode" },
         h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": mode === "seat" ? "true" : "false", onclick: () => { mode = "seat"; selDesk = null; draw(); } }, "Names into desks"),
         h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": mode === "layout" ? "true" : "false", onclick: () => { mode = "layout"; pickName = null; draw(); } }, "Set up desks / tables"))));
@@ -146,9 +148,10 @@
     } else {
       tools.append(
         h("button", { type: "button", class: "small-btn", onclick: () => { fill(c, true); } }, "Shuffle names into desks"),
-        h("button", { type: "button", class: "small-btn", onclick: () => { fill(c, false); } }, "A–Z into desks"),
-        h("button", { type: "button", class: "small-btn", onclick: () => { fill(c, true, true); } }, "Fill the empty desks"),
-        h("button", { type: "button", class: "small-btn danger", onclick: () => { if (Object.keys(c.seats).length && confirm("Take every name out of the desks?")) { c.seats = {}; save(); draw(); } } }, "Clear all desks"),
+        smallMenu("More", [
+          ["A–Z into desks", () => { fill(c, false); }],
+          ["Fill the empty desks", () => { fill(c, true, true); }],
+          ["Clear all desks", () => { if (Object.keys(c.seats).length && confirm("Take every name out of the desks?")) { c.seats = {}; save(); draw(); } }, "danger"]]),
         h("span", { class: "sc-sep" }),
         h("button", { type: "button", class: "small-btn sc-fs-btn", onclick: () => fullscreen() }, isFull() ? "✕ Exit full screen" : "⛶ Full screen"),
         h("button", { type: "button", class: "small-btn", onclick: () => print(c) }, "Print"),
@@ -185,7 +188,6 @@
     const left = students().filter(n => !seated.has(n));
     sideEl = h("div", { class: "sc-side", "data-drop": "side" },
       h("h3", null, mode === "seat" ? `Names not in a desk yet (${left.length})` : "Names"),
-      mode === "seat" ? h("p", { class: "help" }, "Drag a name into a desk — or click a name, then click a desk. Drag a name back here to take it out of its desk.") : h("p", { class: "help" }, "Switch to “Names into desks” to place them."),
       left.length > 6 ? listSearch("seating", () => sideEl, ".sc-chip", { cls: "sc-search" }) : null,
       h("div", { class: "sc-list" }, left.map(n => {
         const chip = h("span", { class: "sc-chip" + (pickName === n ? " picked" : "") + (away.includes(n) ? " away" : ""), tabindex: "0", "data-name": n }, listName(n));
@@ -206,7 +208,7 @@
   }
   const pctX = x => (x / RW * 100) + "%", pctY = y => (y / RH * 100) + "%";
   function rotate(c, by) { const d = c.desks.find(x => x.id === selDesk); if (!d) return; d.rot = ((d.rot || 0) + by) % 360; save(); draw(); }
-  function removeDesk(c) { const d = c.desks.find(x => x.id === selDesk); if (!d) return; if (c.seats[d.id] && !confirm(`${c.seats[d.id]} sits here. Delete the desk anyway?`)) return; c.desks = c.desks.filter(x => x !== d); delete c.seats[d.id]; selDesk = null; save(); draw(); }
+  function removeDesk(c) { const d = c.desks.find(x => x.id === selDesk); if (!d) return; if (c.seats[d.id] && !confirm(`${c.seats[d.id]} sits here. Delete the desk?`)) return; c.desks = c.desks.filter(x => x !== d); delete c.seats[d.id]; selDesk = null; save(); draw(); }
   function seat(c, name, deskId) {
     const from = Object.keys(c.seats).find(k => c.seats[k] === name);
     const there = deskId ? c.seats[deskId] : null;
@@ -315,18 +317,18 @@
     }
     const build = () => {
       if (L.kind === "groups" && !sizesNow().length) { mixed.focus(); return; }
-      if (c.desks.length && !confirm("Build this layout? It replaces the desks now in the room. Names already in desks are kept, in order.")) return;
+      if (c.desks.length && !confirm("Replace the desks in the room? Seated names are kept.")) return;
       if (L.kind === "groups") { const z = sizesNow(); preset(c, "groups", z.reduce((a, b) => a + b, 0), z); }
       else if (L.kind === "tables") preset(c, "tables", 0, { rows: +L.rows, perRow: +L.tablesPerRow, seats: +L.seats, both: !!L.both });
       else preset(c, L.kind, L.n, null, { perRow: L.kind === "pairs" ? L.pairsPerRow : L.perRow });
       selDesk = null; save(); draw();
-      if (msgEl) msgEl.textContent = info.textContent.replace(/ —.*$/, "") + ". Drag any desk to move it.";
+      if (msgEl) msgEl.textContent = info.textContent.replace(/ —.*$/, "") + ".";
     };
     const addGroup = () => {
       const sz = L.gSize === "mixed" ? (parseSizes(L.gMixed)[0] || 4) : +L.gSize, g = cluster(sz);
       const maxY = c.desks.reduce((m, d) => Math.max(m, d.y + (d.h || DH)), 100), y = maxY + DH + 20 <= RH ? maxY + 20 : RH - g.h - 10, x = (RW - g.w) / 2;
       g.spots.forEach(p => c.desks.push({ id: uid(), x: snap(clampX(x + p.x)), y: snap(clampY(y + p.y)), rot: 0 }));
-      selDesk = null; save(); draw(); if (msgEl) msgEl.textContent = `Added a group of ${sz}. Drag the desks where you want them.`;
+      selDesk = null; save(); draw(); if (msgEl) msgEl.textContent = `Added a group of ${sz}.`;
     };
     const kindSel = h("select", { class: "pl-select sc-kind", "aria-label": "What kind of seating", onchange: e => { L.kind = e.target.value; keep(); refresh(); } },
       KINDS.map(([k, l]) => h("option", { value: k, selected: L.kind === k ? true : null }, l)));
@@ -350,8 +352,7 @@
       note();
       buildRow.innerHTML = "";
       buildRow.append(...[h("button", { type: "button", class: "button sc-build", onclick: build }, "Build this layout"),
-        L.kind === "groups" ? h("button", { type: "button", class: "small-btn", onclick: addGroup, title: "Add one more group without changing the other desks" }, "+ Add one more group") : null,
-        h("span", { class: "help" }, "Builds a new room; names already in desks are kept.")].filter(Boolean));
+        L.kind === "groups" ? h("button", { type: "button", class: "small-btn", onclick: addGroup }, "+ Add one more group") : null].filter(Boolean));
     }
     const buildRow = h("div", { class: "sc-buildrow" });
     const sd = c.desks.find(x => x.id === selDesk);
@@ -365,7 +366,7 @@
           sd ? [h("strong", { class: "sc-selname" }, `Desk ${c.desks.indexOf(sd) + 1}:`),
             h("button", { type: "button", class: "small-btn", onclick: () => rotate(c, 90) }, "↻ Turn"),
             h("button", { type: "button", class: "small-btn", onclick: () => { const n = { id: uid(), x: snap(clampX(sd.x + (sd.w || DW) + 8, sd.w)), y: sd.y, rot: sd.rot }; if (sd.w) n.w = sd.w; if (sd.h) n.h = sd.h; c.desks.push(n); selDesk = n.id; save(); draw(); } }, "⧉ Copy"),
-            h("button", { type: "button", class: "small-btn danger", onclick: () => removeDesk(c) }, "Delete")] : h("span", { class: "help" }, "Drag desks (or the teacher's desk) to move them. Click a desk to turn, copy or delete it."),
+            h("button", { type: "button", class: "small-btn danger", onclick: () => removeDesk(c) }, "Delete")] : null,
           h("button", { type: "button", class: "small-btn sc-done", onclick: () => { mode = "seat"; selDesk = null; draw(); } }, "Done → put names into desks")))));
     refresh();
   }

@@ -3428,3 +3428,62 @@ html.hide-tool-desc .tt-switch .tt-menu button[data-tool]::after { content: none
 .desc-set input { width: 18px; height: 18px; margin-top: 2px; flex: none; }
 .desc-set span { display: grid; gap: 2px; }
 .desc-set small { color: var(--muted, #6b6457); }
+
+/* drag a file over a card that can take it */
+.drop-ready { outline: 3px dashed #c9a45c; outline-offset: 3px; border-radius: 12px; background-color: rgba(201, 164, 92, .06); }
+
+/* dropMenu(): compact drop-down of actions */
+.dd-menu { position: relative; display: inline-block; }
+.dd-menu > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.dd-menu > summary::-webkit-details-marker { display: none; }
+.dd-menu > summary::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-2px); margin-left: 2px; }
+.dd-menu[open] > summary::after { transform: rotate(-135deg) translateY(-1px); }
+.dd-menu .dd-list { position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; min-width: 220px; background: #fff; border: 1px solid #dfe3ea; border-radius: 10px; box-shadow: 0 10px 28px rgba(15, 23, 42, .16); padding: 6px; display: grid; gap: 2px; }
+.dd-menu.right .dd-list { left: auto; right: 0; }
+.dd-menu .dd-list > * { display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: 7px; padding: 9px 12px; font: inherit; font-size: .93rem; color: inherit; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.dd-menu .dd-list > *:hover, .dd-menu .dd-list > *:focus-visible { background: #f2f4f8; }
+.dd-menu .dd-list > .danger { color: #b42318; }
+
+/* Side menu is pinned: it stays on screen however far the page scrolls */
+@media screen and (min-width: 861px) {
+  body.tshell { display: block; padding-left: 260px; }
+  body.tshell > .ts-side { position: fixed; left: 0; top: 0; bottom: 0; width: 260px; height: 100vh; height: 100dvh; z-index: 40; }
+}
+.tt-menu::before { margin-left: calc(-7px - var(--dd-shift, 0px)); }
+/* raffle: − count + ✎ × all together on the right */
+.rf-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+.rf-acts { display: inline-flex; align-items: center; gap: 6px; }
+.rf-acts .rf-x { margin: 0; }
+@media (max-width: 700px) { .rf-row { grid-template-columns: minmax(0, 1fr) auto; } }
+/* the one student picker: search, ‹ drop-down › */
+.stu-pick { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: 100%; vertical-align: middle; }
+.stu-pick .stu-pick-search { flex: 1 1 180px; min-width: 150px; max-width: 240px; }
+.stu-pick .stu-pick-search .si-search { width: 100%; margin: 0; }
+.stu-pick .stu-pick-sel { flex: 1 1 200px; min-width: 160px; width: auto; margin: 0; }
+.stu-nav { flex: none; width: 40px; height: 40px; display: inline-grid; place-items: center; padding: 0; border-radius: 10px; border: 1px solid var(--border); background: #fff; color: var(--navy); font: 700 1.35rem/1 var(--sans); cursor: pointer; }
+.stu-nav:hover:not(:disabled) { border-color: var(--gold); background: var(--cream); }
+.stu-nav:disabled { opacity: .35; cursor: default; }
+@media (max-width: 560px) { .stu-pick { display: flex; width: 100%; } .stu-pick .stu-pick-search { max-width: none; flex-basis: 100%; } .stu-pick .stu-pick-sel { flex: 1 1 0; } }
+@media print { .stu-nav { display: none !important; } }
+/* Student Support: the student picker sits above, like every other tool */
+#support .sp-layout { grid-template-columns: minmax(0, 1fr); }
+#support .sp-side.sp-pickbar { position: static; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 16px 20px; margin: 0; max-height: none; overflow: visible; }
+.stu-pick .si-search, .stu-pick .stu-pick-sel, .stu-pick .stu-nav { height: 44px; min-height: 44px; box-sizing: border-box; }
+.stu-pick .si-search { padding-top: 0; padding-bottom: 0; }
+/* small laptops: the tool bar drops its icons so every name fits */
+@media (min-width: 861px) and (max-width: 1180px) {
+  .tt-switch.tt-grouped > button > svg, .tt-switch.tt-grouped .tt-gbtn > svg:not(.tt-chev) { display: none; }
+  .tt-switch.tt-grouped > button, .tt-switch.tt-grouped .tt-gbtn { font-size: .86rem; padding-left: 6px; padding-right: 6px; gap: 4px; }
+}
+.stu-pick .select-search-wrap { min-width: 0; }
+.stu-pick .select-search-wrap .si-search { min-width: 0; }
+@media (min-width: 861px) and (max-width: 1180px) {
+  .tt-switch.tt-grouped > button, .tt-switch.tt-grouped > .tt-group { flex: 1 1 auto !important; min-width: max-content; }
+  .tt-switch.tt-grouped .tt-gbtn { min-width: max-content; }
+  .tt-switch.tt-grouped > button, .tt-switch.tt-grouped .tt-gbtn { font-size: .82rem; }
+}
+@media (min-width: 861px) and (max-width: 960px) {
+  .tt-switch.tt-grouped > button, .tt-switch.tt-grouped .tt-gbtn { font-size: .78rem; padding-left: 4px; padding-right: 4px; }
+}
+/* the Dreidel frame grows to fit the game (it reports its height) */
+.cr-dreidel:fullscreen, .cr-dreidel.cr-dreidel-full { height: 100vh !important; height: 100dvh !important; }

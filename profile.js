@@ -39,19 +39,15 @@
   function draw() {
     root.innerHTML = "";
     const names = P().students();
-    root.appendChild(h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "Student Profile"),
-      h("p", { class: "help", style: { margin: 0 } }, "Everything about one student — information, grades, parent contacts and support — in one place.")));
-    if (!names.length) { root.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "Add your class list first (Teacher Tools → Student Info, or Classroom Tools → Students)."))); return; }
+    root.appendChild(h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "Student Profile")));
+    if (!names.length) { root.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "No students yet — add them in Student Info."))); return; }
     const i = names.indexOf(current);
     const sel = h("select", { class: "pl-select spf-select", "aria-label": "Student", onchange: e => pick(e.target.value) }, names.map(n => h("option", { value: n, selected: n === current ? true : null }, listName(n))));
     const fromIn = h("input", { type: "date", class: "pl-dt", value: from, onchange: e => { from = e.target.value || "2000-01-01"; draw(); } });
     const toIn = h("input", { type: "date", class: "pl-dt", value: to, onchange: e => { to = e.target.value || P().today(); draw(); } });
     root.appendChild(h("div", { class: "card spf-bar" },
       h("div", { class: "spf-pick" },
-        h("button", { type: "button", class: "small-btn", "aria-label": "Previous student", disabled: i <= 0 ? true : null, onclick: () => pick(names[i - 1]) }, "‹"),
-        sel,
-        h("button", { type: "button", class: "small-btn", "aria-label": "Next student", disabled: i >= names.length - 1 ? true : null, onclick: () => pick(names[i + 1]) }, "›"),
-        names.length > 6 ? selectSearch(sel) : null),
+        sel, studentPicker(sel)),
       h("div", { class: "spf-range" }, h("span", null, "From"), fromIn, h("span", null, "to"), toIn,
         h("button", { type: "button", class: "small-btn", onclick: () => { from = P().schoolYearStart(); to = P().today(); draw(); } }, "School year"),
         h("button", { type: "button", class: "small-btn", onclick: () => { from = "2000-01-01"; to = P().today(); draw(); } }, "All")),
@@ -111,7 +107,7 @@
       if (!tbl.querySelector("th.tp-act")) tbl.querySelector("thead tr").appendChild(h("th", { class: "tp-act" }, ""));
       tr.appendChild(h("td", { class: "tp-act" },
         edit ? h("button", { type: "button", class: "small-btn", onclick: () => edit(id) }, "Edit") : null,
-        h("button", { type: "button", class: "small-btn danger", onclick: () => { if (confirm(`Delete this ${what}? It will be removed as if it never happened.`)) { del(id); draw(); } } }, "Delete")));
+        h("button", { type: "button", class: "small-btn danger", onclick: () => { if (confirm(`Delete this ${what}?`)) { del(id); draw(); } } }, "Delete")));
     });
     const rawDel = (key, list, id) => { try { const d = JSON.parse(localStorage.getItem(key) || "{}"); d[list] = (d[list] || []).filter(x => x.id !== id); localStorage.setItem(key, JSON.stringify(d)); } catch {} };
     actions("tr[data-call]", window.PhoneLog && PhoneLog.editCall, id => window.PhoneLog ? PhoneLog.deleteCall(id) : rawDel("teacher_phone_log_v1", "calls", id), "call");

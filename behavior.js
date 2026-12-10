@@ -117,14 +117,14 @@
   function drawAdd() {
     const p = panels.add; p.innerHTML = "";
     const names = classList(), S = read();
-    if (!names.length) { p.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "Add your class list first (Classroom Tools → Students, or Student Info)."))); return; }
+    if (!names.length) { p.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "No students yet — add them in Student Info."))); return; }
     [...F.students].forEach(n => { if (!names.includes(n)) F.students.delete(n); });
     F.date = F.date || today(); if (!F.time) F.time = nowTime();
     const [, , col] = T(F.type);
 
     // who
     const count = h("span", { class: "bh-count" });
-    const syncCount = () => { count.textContent = F.students.size ? `${F.students.size} chosen` : "Tap one or more students"; save.disabled = !F.students.size; };
+    const syncCount = () => { count.textContent = F.students.size ? `${F.students.size} chosen` : "None chosen"; save.disabled = !F.students.size; };
     const stuBox = h("div", { class: "bh-stus" }, names.map(n => h("button", { type: "button", class: "bh-stu", "aria-pressed": F.students.has(n) ? "true" : "false",
       onclick: e => { F.students.has(n) ? F.students.delete(n) : F.students.add(n); e.currentTarget.setAttribute("aria-pressed", F.students.has(n) ? "true" : "false"); syncCount(); } },
       h("span", { class: "stu-av" }, initials(n)), h("span", { class: "bh-stu-n" }, listName(n)))));
@@ -165,7 +165,7 @@
       chips(catList, F.cats, col), newCat,
       h("p", { class: "pl-label" }, "What was done ", h("span", { class: "pl-opt" }, "(optional)")),
       chips(S.settings.actions, F.actions, "#14213d"),
-      h("p", { class: "pl-label" }, "Note ", h("span", { class: "pl-opt" }, "(private — only on reports when you choose “private notes”)")), note,
+      h("p", { class: "pl-label" }, "Note ", h("span", { class: "pl-opt" }, "(private)")), note,
       h("label", { class: "check-line pl-check" }, follow, " Needs a follow-up"),
       msg, h("div", { class: "pl-actions" }, save));
     p.append(h("div", { class: "bh-add" }, whoCard, whatCard));
@@ -199,7 +199,7 @@
     const openOnly = h("input", { type: "checkbox" }); openOnly.checked = Q.open; openOnly.addEventListener("change", () => { Q.open = openOnly.checked; drawHistory(); });
     const listBox = h("div");
     p.append(h("div", { class: "card bh-filters" },
-      h("div", { class: "bh-frow" }, stuSel, names.length > 6 ? selectSearch(stuSel) : null, catSel,
+      h("div", { class: "bh-frow" }, stuSel, studentPicker(stuSel), catSel,
         h("div", { class: "pl-seg" }, [["", "All"]].concat(TYPES.map(t => [t[0], t[1]])).map(([k, l]) => h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": Q.type === k ? "true" : "false", onclick: () => { Q.type = k; drawHistory(); } }, l)))),
       h("div", { class: "bh-frow" },
         h("div", { class: "spf-range" }, h("span", null, "From"), h("input", { type: "date", class: "pl-dt", value: Q.from, onchange: e => { Q.from = e.target.value; drawHistory(); } }),
@@ -215,7 +215,7 @@
     function drawList() {
       listBox.innerHTML = "";
       const list = filtered(), c = counts(list);
-      if (!list.length) { listBox.appendChild(h("div", { class: "card pl-empty" }, h("p", null, S.entries.length ? "Nothing matches these filters." : "Nothing noted yet — add one on the Add tab."))); return; }
+      if (!list.length) { listBox.appendChild(h("div", { class: "card pl-empty" }, h("p", null, S.entries.length ? "Nothing matches these filters." : "Nothing noted yet."))); return; }
       const byDay = new Map(); list.forEach(e => { if (!byDay.has(e.date)) byDay.set(e.date, []); byDay.get(e.date).push(e); });
       listBox.appendChild(h("div", { class: "card" },
         h("div", { class: "bh-sum" }, TYPES.map(([k, l, col, bg, ic]) => h("span", { class: "bh-sum-i", style: { "--c": col, "--bg": bg } }, h("b", null, String(c[k] || 0)), ` ${ic} ${l}${(c[k] || 0) === 1 ? "" : k === "positive" ? "s" : "s"}`))),
@@ -268,8 +268,7 @@
           h("td", { class: "stu-num" }, r.c.positive ? h("span", { class: "stu-pill green" }, String(r.c.positive)) : "0"),
           h("td", { class: "stu-num" }, String(r.c.note || 0)),
           h("td", null, r.topCat ? `${r.topCat[0]} (${r.topCat[1]})` : "—"),
-          h("td", null, r.last ? fmtDate(r.last.date, { month: "short", day: "numeric" }) + " · " + T(r.last.type)[1] : "—")))))),
-        h("p", { class: "help", style: { margin: "8px 0 0" } }, "Most infractions first. Click a student to see everything noted for them.")));
+          h("td", null, r.last ? fmtDate(r.last.date, { month: "short", day: "numeric" }) + " · " + T(r.last.type)[1] : "—"))))))));
   }
 
   /* ----- Settings ----- */
@@ -281,10 +280,10 @@
       return h("div", { class: "bh-set" }, h("p", { class: "pl-label" }, l), ta);
     });
     const msg = h("p", { class: "status" });
-    p.appendChild(h("div", { class: "card" }, h("p", { class: "help", style: { marginTop: 0 } }, "One per line. These are the buttons you tap on the Add tab. Changing a name here doesn't change notes you already saved."),
+    p.appendChild(h("div", { class: "card" }, h("p", { class: "help", style: { marginTop: 0 } }, "One per line."),
       h("div", { class: "bh-sets" }, boxes),
       h("div", { class: "pl-actions" },
-        h("button", { type: "button", class: "button secondary", onclick: () => { if (!confirm("Put back the starting lists?")) return; const s = read(); s.settings = Object.assign({}, DEFAULTS); write(s); drawSettings(); } }, "Starting lists"),
+        h("button", { type: "button", class: "button secondary", onclick: () => { if (!confirm("Reset to the starting lists?")) return; const s = read(); s.settings = Object.assign({}, DEFAULTS); write(s); drawSettings(); } }, "Starting lists"),
         h("button", { type: "button", class: "button", onclick: () => {
           const s = read(); p.querySelectorAll("textarea[data-k]").forEach(t => { const v = [...new Set(t.value.split("\n").map(x => x.trim()).filter(Boolean))]; s.settings[t.dataset.k] = v; });
           write(s); msg.className = "status ok"; msg.textContent = "✓ Saved.";
@@ -308,7 +307,7 @@
     drawType();
     overlay.appendChild(h("div", { class: "pl-form bh-form" },
       h("div", { class: "pl-form-head" }, h("div", null, h("small", null, "Edit"), h("h2", null, e.student)), h("button", { type: "button", class: "pl-x", "aria-label": "Close", onclick: () => overlay.remove() }, "×")),
-      h("p", { class: "pl-label" }, "Student"), who, names.length > 6 ? selectSearch(who) : null, typeBox,
+      h("p", { class: "pl-label" }, "Student"), who, studentPicker(who), typeBox,
       h("div", { class: "bh-when" }, dateIn, timeIn, per),
       h("p", { class: "pl-label" }, "What"), catBox,
       h("p", { class: "pl-label" }, "What was done"), chips(S.settings.actions.concat([...acts].filter(x => !S.settings.actions.includes(x))), acts, "#14213d"),
@@ -331,8 +330,7 @@
 
   function open(container) {
     root = container; root.innerHTML = "";
-    root.appendChild(h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "Behavior & Notes"),
-      h("p", { class: "help", style: { margin: 0 } }, "Note infractions, positives and anything else — for one student or several at once. Saved only on this device.")));
+    root.appendChild(h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "Behavior & Notes")));
     tabsEl = h("div", { class: "pl-tabs", role: "tablist" }, TABS.map(([k, l]) => h("button", { type: "button", role: "tab", "data-tab": k, onclick: () => show(k) }, l)));
     root.appendChild(tabsEl);
     panels = {}; TABS.forEach(([k]) => { panels[k] = h("div", { class: "pl-panel" }); root.appendChild(panels[k]); });

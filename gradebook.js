@@ -455,21 +455,22 @@
   function drawDash() {
     const p = panels.dash; p.innerHTML = "";
     const names = students();
-    if (!names.length) { p.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "Add your class list (Settings → Students) or import your Excel workbook."), h("button", { type: "button", class: "button", onclick: () => show("settings") }, "Go to Settings"))); return; }
+    if (!names.length) { p.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "No students yet."), h("a", { class: "button", href: "teacher-tools.html#info", onclick: e => { const b = document.querySelector('.tt-switch [data-tool="info"]'); if (b) { e.preventDefault(); b.click(); window.scrollTo({ top: 0 }); } } }, "Add students in Student Info"))); return; }
     const [from, to] = rangeFromPreset(view.dashPreset); view.dashFrom = from; view.dashTo = to;
+    let dashExp = null;
     const fromIn = h("input", { type: "date", class: "pl-dt", value: from, onchange: e => { view.dashPreset = "custom"; view.dashFrom = e.target.value; drawDash(); } });
     const toIn = h("input", { type: "date", class: "pl-dt", value: to, onchange: e => { view.dashPreset = "custom"; view.dashTo = e.target.value; drawDash(); } });
     const presets = h("div", { class: "pl-seg" }, [["week", "This week"], ["last", "Last week"], ["month", "This month"], ["all", "All"]].map(([k, l]) =>
       h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": view.dashPreset === k ? "true" : "false", onclick: () => { view.dashPreset = k; drawDash(); } }, l)));
     p.appendChild(h("div", { class: "card pl-bar" }, presets, h("label", null, "From ", fromIn), h("label", null, "to ", toIn),
-      h("span", { class: "pl-bar-btns" },
-        h("button", { type: "button", class: "button secondary", onclick: e => {
+      h("span", { class: "pl-bar-btns" }, dashExp = dropMenu("Export", [
+        ["Copy table", () => {
           const shownC = cats().filter(c => c.show && c.better !== "text");
           const lines = [["Student", ...shownC.map(c => c.name)].join("\t")].concat(names.map(s => [s, ...shownC.map(c => score(c, s, from, to).text)].join("\t")));
-          copyText(lines.join("\n"), e.currentTarget);
-        } }, "Copy table"),
-        h("button", { type: "button", class: "button secondary", onclick: () => download(`Gradebook ${from} to ${to}.xlsx`, exportWorkbook(from, to)) }, "Download Excel"),
-        h("button", { type: "button", class: "button secondary", onclick: () => window.print() }, "Print"))));
+          copyText(lines.join("\n"), dashExp.querySelector("summary"));
+        }],
+        ["Download Excel", () => download(`Gradebook ${from} to ${to}.xlsx`, exportWorkbook(from, to))],
+        ["Print", () => window.print()]], { right: true }))));
     p.appendChild(h("h2", { class: "gb-print-title" }, `Gradebook — ${fmt(from, { month: "short", day: "numeric" })} to ${fmt(to, { month: "short", day: "numeric", year: "numeric" })}`));
     const shown = cats().filter(c => c.show && c.better !== "text");
     // class results per category (click → Enter Grades)
@@ -488,7 +489,7 @@
     const flags = [];
     names.forEach(s => shown.forEach(c => { const x = score(c, s, from, to); if (x.p != null && x.p < G.settings.attention) flags.push({ s, c, x }); }));
     const att = h("div", { class: "card" }, h("h3", null, "Needs attention ", h("span", { class: "pl-count" }, String(new Set(flags.map(f => f.s)).size))),
-      h("p", { class: "help" }, `Below ${G.settings.attention}% in a category for these dates. Click a category to fix grades.`));
+      h("p", { class: "help" }, `Below ${G.settings.attention}% in a category.`));
     if (!flags.length) att.appendChild(h("p", { class: "pl-none" }, "Nobody is below the line."));
     else {
       const by = {}; flags.forEach(f => (by[f.s] = by[f.s] || []).push(f));
@@ -507,7 +508,7 @@
         shown.map(c => { const x = score(c, s, from, to); return h("td", { class: "gb-c gb-go " + tone(x.p), title: `Open ${c.name} for ${s} in Enter Grades`, onclick: () => goGrid(c, s, from, to) }, x.text); })))));
     p.appendChild(h("div", { class: "card gb-scroll" }, h("h3", null, "Students ", h("small", { class: "help" }, `${fmt(from, { month: "short", day: "numeric" })} – ${fmt(to, { month: "short", day: "numeric", year: "numeric" })}`)),
       names.length > 6 ? listSearch("gb-dash", table, "tbody tr", { name: "th" }) : null, table,
-      h("p", { class: "help" }, `Green ≥ ${G.settings.good}% · gold ≥ ${G.settings.ok}% · red below. Click a grade to open it in Enter Grades; click a name for details.`)));
+      h("p", { class: "help" }, `Green ≥ ${G.settings.good}% · gold ≥ ${G.settings.ok}% · red below.`)));
   }
   // copy text (tab-separated → pastes into Excel / Google Sheets as cells)
   async function copyText(txt, btn) {
@@ -555,10 +556,11 @@
   }
 
   /* ----- Enter grades: spreadsheet grid ----- */
+  const smallMenu = (l, items, o) => { const m = dropMenu(l, items, o); Object.assign(m.querySelector("summary").style, { padding: "8px 14px", fontSize: ".9rem" }); return m; };
   function drawGrid() {
     const p = panels.grid; p.innerHTML = "";
     const names = students();
-    if (!names.length) { p.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "Add your class list first."), h("button", { type: "button", class: "button", onclick: () => show("settings") }, "Go to Settings"))); return; }
+    if (!names.length) { p.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "No students yet."), h("a", { class: "button", href: "teacher-tools.html#info", onclick: e => { const b = document.querySelector('.tt-switch [data-tool="info"]'); if (b) { e.preventDefault(); b.click(); window.scrollTo({ top: 0 }); } } }, "Add students in Student Info"))); return; }
     if (!view.cat || !cat(view.cat)) view.cat = cats()[0].id;
     const c = cat(view.cat);
     const subs = subjKeys(c);
@@ -593,7 +595,8 @@
     const UNIT = { week: "week", month: "month", semester: "semester", year: "year", custom: "dates" }[view.span];
     const cFromIn = h("input", { type: "date", class: "pl-dt", value: rFrom, "aria-label": "From", onchange: e => { if (e.target.value) { view.from = e.target.value; drawGrid(); } } });
     const cToIn = h("input", { type: "date", class: "pl-dt", value: rTo, "aria-label": "To", onchange: e => { if (e.target.value) { view.to = e.target.value; drawGrid(); } } });
-    const fillIn = h("input", { type: "text", class: "cr-num", value: G.settings.defaultFill, placeholder: "e.g. 10", "aria-label": "Fill value" });
+    const fillIn = h("input", { type: "text", class: "cr-num", value: G.settings.defaultFill, "aria-label": "Fill value" });
+    let gridExp = null;
     p.appendChild(h("div", { class: "card pl-bar gb-toolbar" },
       h("label", null, "Category ", catSel), subjSel ? h("label", null, "Subject ", subjSel) : null,
       h("label", { class: "gb-span-l" }, "Show ", spanSel),
@@ -604,16 +607,16 @@
           : [h("strong", { class: "gb-period" }, periodText().replace(/^./, m => m.toUpperCase())), h("label", { title: "Jump to the " + UNIT + " with this date" }, "Go to ", wk)],
         h("button", { type: "button", class: "small-btn", title: "Next " + UNIT, onclick: () => move(1) }, "Next ›"),
         view.span === "custom" ? null : h("button", { type: "button", class: "small-btn", onclick: () => { view.week = view.span === "week" ? weekStartOf(today()) : today(); drawGrid(); } }, "This " + UNIT)),
-      c.better === "text" ? null : h("span", { class: "gb-copy" },
-        h("button", { type: "button", class: "small-btn", title: "Copy each student's name and total", onclick: e => copyTotals(true, e.currentTarget) }, "Copy names + totals"),
-        h("button", { type: "button", class: "small-btn", title: "Copy just the totals column, in class-list order", onclick: e => copyTotals(false, e.currentTarget) }, "Copy totals only"),
-        h("button", { type: "button", class: "small-btn", title: "Download these grades and totals as an Excel sheet", onclick: () => gridExcel() }, "⬇ Excel"),
-        h("button", { type: "button", class: "small-btn", title: "Download just the names and totals as an Excel sheet", onclick: () => gridExcel(true) }, "⬇ Totals only (Excel)")),
+      c.better === "text" ? null : h("span", { class: "gb-copy" }, gridExp = smallMenu("Copy / Excel", [
+        ["Copy names + totals", () => copyTotals(true, gridExp.querySelector("summary"))],
+        ["Copy totals only", () => copyTotals(false, gridExp.querySelector("summary"))],
+        ["Excel", () => gridExcel()],
+        ["Totals only (Excel)", () => gridExcel(true)]])),
       h("span", { class: "gb-fill" }, h("label", null, "Fill blanks with ", fillIn),
         h("button", { type: "button", class: "small-btn", onclick: () => fillBlanks(fillIn.value, true) }, "selected column"),
         h("button", { type: "button", class: "small-btn", onclick: () => fillBlanks(fillIn.value, false) }, view.span === "week" ? "whole week" : "all dates shown"))));
     if (!dates.length) { p.appendChild(h("div", { class: "card pl-empty" }, h("p", null, `No ${c.freq === "weekly" ? "weeks" : "school days"} in these dates. Choose other dates.`))); return; }
-    if (view.span !== "week") p.appendChild(h("p", { class: "help gb-span-note" }, `Showing ${dates.length} ${c.freq === "weekly" ? "week" : "day"}${dates.length === 1 ? "" : "s"} — the ${c.better === "low" || isSum(c) ? "Total" : "Avg"} column covers all of them. Scroll sideways to see every date.`));
+    if (view.span !== "week") p.appendChild(h("p", { class: "help gb-span-note" }, `${dates.length} ${c.freq === "weekly" ? "week" : "day"}${dates.length === 1 ? "" : "s"} · ${c.better === "low" || isSum(c) ? "Total" : "Avg"} covers all.`));
 
     const sk = view.subj;
     const grid = h("table", { class: "gb-grid", style: { "--c": c.color } });
@@ -654,8 +657,7 @@
       inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); jump(); } e.stopPropagation(); });
       gbFind = h("div", { class: "gb-find" }, inp, h("datalist", { id: dlId }, names.map(s => h("option", { value: s }))), miss);
     }
-    p.appendChild(h("div", { class: "card gb-scroll gb-gridcard" }, gbFind, grid,
-      h("p", { class: "help" }, "Click a cell and type. Arrow keys / Enter / Tab move. Drag the gold square at a cell's corner to copy it down or across (double-click it to fill down). Shift-click or drag to select; Ctrl+C / Ctrl+V copy and paste with Excel; Delete clears.")));
+    p.appendChild(h("div", { class: "card gb-scroll gb-gridcard" }, gbFind, grid));
     Grid.mount(grid, { names, dates, c, sk });
     if (view.focus) {          // came from the dashboard: select that student's latest grade
       const r = names.indexOf(view.focus); view.focus = null;
@@ -868,7 +870,6 @@
     const msg = h("p", { class: "status" });
     p.appendChild(h("div", { class: "card" },
       h("h3", null, "Download an Excel workbook"),
-      h("p", { class: "help" }, "Pick a week (or any dates). You get a Summary sheet plus one sheet per category, laid out like your own workbook. Averages and totals are real Excel formulas, so they calculate by themselves, and you can drag them to copy or fill more rows and columns."),
       h("div", { class: "pl-set-row" }, h("strong", null, "One week: "), weekPick),
       h("div", { class: "pl-set-row" }, h("strong", null, "Or dates: "), "from", from, "to", to),
       h("div", { class: "actions" },
@@ -917,7 +918,7 @@
               [["daily", "Every school day"], ["weekly", "Once a week"]].map(([v, l]) => h("option", { value: v, selected: c.freq === v ? true : null }, l)))),
             field("Kind", h("select", { class: "pl-select", onchange: e => { c.better = e.target.value; dirty(); } },
               [["high", "Score (higher is better)"], ["low", "Count (lower is better, e.g. incidents)"], ["text", "Notes (text only)"]].map(([v, l]) => h("option", { value: v, selected: c.better === v ? true : null }, l)))),
-            field("Combine grades", h("select", { class: "pl-select", title: "Average (e.g. 4.2 out of 5) or add them up (e.g. 4/5, 5/5 done)", onchange: e => { c.calc = e.target.value; dirty(); } },
+            field("Combine grades", h("select", { class: "pl-select", onchange: e => { c.calc = e.target.value; dirty(); } },
               [["avg", "Average"], ["sum", "Add up (e.g. 4/5, 5/5 done)"]].map(([v, l]) => h("option", { value: v, selected: (c.calc || "avg") === v ? true : null }, l)))),
             field("Top score / warning count", h("input", { type: "number", min: "0", step: "any", class: "cr-num", value: c.max, oninput: e => { c.max = parseFloat(e.target.value) || 0; dirty(); } })),
             field("On dashboard", h("input", { type: "checkbox", checked: c.show ? true : null, onchange: e => { c.show = e.target.checked; dirty(); } }))),
@@ -951,11 +952,11 @@
           h("button", { type: "button", class: "small-btn", "aria-label": "Move up", disabled: i === 0 ? true : null, onclick: () => { [d.subjects[i - 1], d.subjects[i]] = [d.subjects[i], d.subjects[i - 1]]; d.cats.forEach(orderSubs); dirty(); drawSubjects(); drawCats(); } }, "↑"),
           h("button", { type: "button", class: "small-btn", "aria-label": "Move down", disabled: i === d.subjects.length - 1 ? true : null, onclick: () => { [d.subjects[i + 1], d.subjects[i]] = [d.subjects[i], d.subjects[i + 1]]; d.cats.forEach(orderSubs); dirty(); drawSubjects(); drawCats(); } }, "↓"),
           h("button", { type: "button", class: "small-btn danger", onclick: () => {
-            if (!confirm(`Remove the subject “${s}” from every category? (Grades already entered are kept and come back if you add it again.)`)) return;
+            if (!confirm(`Remove the subject “${s}”? Its grades are kept.`)) return;
             d.subjects.splice(i, 1); d.cats.forEach(c => { if (c.subjects) c.subjects = c.subjects.filter(x => x !== s); }); dirty(); drawSubjects(); drawCats();
           } }, "Remove")));
       });
-      const add = h("input", { type: "text", placeholder: "New subject (e.g. נביא)", dir: "auto", "aria-label": "New subject" });
+      const add = h("input", { type: "text", placeholder: "New subject", dir: "auto", "aria-label": "New subject" });
       const addIt = () => {
         const v = add.value.replace(/\s+/g, " ").trim(); if (!v) return;
         if (d.subjects.includes(v)) { add.select(); return; }
@@ -974,14 +975,12 @@
             d.subjects.map(s => h("td", null, h("input", { type: "checkbox", "aria-label": `${c.name}: ${s}`, checked: (c.subjects || []).includes(s) ? true : null,
               onchange: e => { const cur = new Set(c.subjects || []); e.target.checked ? cur.add(s) : cur.delete(s); c.subjects = [...cur]; orderSubs(c); dirty(); drawCats(); } })))))));
         subjBox.append(h("p", { class: "label-text", style: "margin:16px 0 6px" }, "Which categories are graded by subject?"),
-          h("p", { class: "help", style: "margin:0 0 8px" }, "Check a box to give that category a column for the subject. A category with no boxes checked gets one grade per day."),
           h("div", { class: "gb-scroll" }, t));
       }
     }
     drawSubjects();
     // students
-    const stu = h("textarea", { class: "pl-names", rows: "12", placeholder: "One name per line (First Last)" });
-    stu.value = students().join("\n");
+
     // days
     const dayBox = h("div", { class: "pl-seg" }, DAYS.map((n, i) => h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": d.days.includes(i) ? "true" : "false",
       onclick: e => { d.days = d.days.includes(i) ? d.days.filter(x => x !== i) : d.days.concat(i).sort(); e.target.setAttribute("aria-pressed", d.days.includes(i) ? "true" : "false"); dirty(); } }, n)));
@@ -1007,21 +1006,19 @@
     } });
     const restoreIn = h("input", { type: "file", accept: ".json", class: "hidden", onchange: async e => {
       const f = e.target.files[0]; if (!f) return;
-      try { const data = JSON.parse(await f.text()); if (!data.settings || !data.grades) throw 0; if (!confirm("Replace the gradebook on this device with this backup?")) return; G = { settings: data.settings, grades: data.grades }; if (data.students) setStudents(data.students); save(); refreshAll(); show("settings"); }
+      try { const data = JSON.parse(await f.text()); if (!data.settings || !data.grades) throw 0; if (!confirm("Replace the gradebook with this backup?")) return; G = { settings: data.settings, grades: data.grades }; if (data.students) setStudents(data.students); save(); refreshAll(); show("settings"); }
       catch { alert("That file isn't a gradebook backup."); }
       e.target.value = "";
     } });
 
     p.append(
-      h("div", { class: "card" }, h("h3", null, "Students"), h("p", { class: "help" }, "One per line, first name then last name. The same list is used by the Phone Log and Classroom Tools."), stu),
+      h("div", { class: "card" }, h("h3", null, "Students"), h("p", { class: "help" }, "The class list is kept in ", h("a", { href: "teacher-tools.html#info", onclick: e => { const b = document.querySelector('.tt-switch [data-tool="info"]'); if (b) { e.preventDefault(); b.click(); window.scrollTo({ top: 0 }); } } }, "Student Info"), ".")),
       h("div", { class: "card" }, h("h3", null, "Categories"),
-        h("p", { class: "help" }, "Everything you grade. Add subjects to a category (like Tests: גמרא, חומש) to grade each subject separately; they're averaged together. “Count” categories (like Behavior) are added up, and lower is better."),
         box, h("div", { class: "actions" }, h("button", { type: "button", class: "button secondary", onclick: () => { d.cats.push({ id: "c" + Date.now().toString(36), name: "New category", freq: "daily", max: 10, better: "high", subjects: [], color: "#0f766e", show: true }); dirty(); drawCats(); drawSubjects(); } }, "+ Add category"))),
       subjCard = h("div", { class: "card", id: "gb-subjects" }, h("h3", null, "Subjects"),
-        h("p", { class: "help" }, "Your subjects, in the order they show. Type over a name to rename it (its grades come along), add new ones, or remove ones you don't teach."),
         subjBox),
       h("div", { class: "pl-set-two" },
-        h("div", { class: "card" }, h("h3", null, "School days"), h("p", { class: "help" }, "Which days get a column for daily categories."), dayBox,
+        h("div", { class: "card" }, h("h3", null, "School days"), dayBox,
           h("p", { class: "pl-set-row" }, "Weeks start on", startSel),
           mdPick("yearStart", "School year starts"),
           mdPick("sem2Start", "Second semester starts"),
@@ -1033,8 +1030,6 @@
           h("p", { class: "pl-set-row" }, "Decimal places", numIn("decimals", 0, 3)))),
       h("div", { class: "card pl-set-save" },
         h("button", { type: "button", class: "button", onclick: () => {
-          const seen = new Set();
-          const names = stu.value.split("\n").map(s => s.replace(/\s+/g, " ").trim()).filter(n => n && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase()));
           if (!d.cats.length) { msg.className = "status err"; msg.textContent = "Keep at least one category."; return; }
           if (!d.days.length) { msg.className = "status err"; msg.textContent = "Choose at least one school day."; return; }
           d.cats.forEach(c => { c.name = c.name.trim() || "Untitled"; });
@@ -1045,19 +1040,19 @@
             Object.entries(a[from]).forEach(([date, row]) => { dst[date] = Object.assign(dst[date] || {}, row); }); delete a[from];
           }));
           delete d._renames; d._renames = [];
-          const keep = d._renames; delete d._renames; setStudents(names); G.settings = JSON.parse(JSON.stringify(d)); d._renames = keep || []; save(); refreshAll();
+          const keep = d._renames; delete d._renames; G.settings = JSON.parse(JSON.stringify(d)); d._renames = keep || []; save(); refreshAll();
           msg.className = "status ok"; msg.textContent = "✓ Settings saved.";
         } }, "Save settings"),
-        h("button", { type: "button", class: "small-btn", onclick: () => { if (confirm("Put the gradebook settings back to the original? (Grades are kept.)")) { G.settings = DEFAULTS(); save(); drawSettings(); } } }, "Reset to original"),
+        h("button", { type: "button", class: "small-btn", onclick: () => { if (confirm("Reset gradebook settings? Grades are kept.")) { G.settings = DEFAULTS(); save(); drawSettings(); } } }, "Reset to original"),
         msg),
-      h("div", { class: "card" }, h("h3", null, "Import your Excel workbook"),
-        h("p", { class: "help" }, "Brings in the class list (from a sheet with First / Last headings, like “Seating”) and grades from sheets named like your categories — Tests, Classwork (with subject blocks), Homework, Kriah, Behavior, Notes and so on. Formula cells (totals) are skipped; they're recalculated here."),
-        h("div", { class: "actions" }, h("button", { type: "button", class: "button secondary", onclick: () => impIn.click() }, "Import .xlsx"), impIn), impMsg),
-      h("div", { class: "card" }, h("h3", null, "Backup"),
-        h("p", { class: "help" }, "Grades are private: saved only in this browser on this device, never on the website. Download a backup regularly, and use Restore to move to another computer."),
+      h("div", { class: "card" }, h("h3", null, "Import & backup"),
+        h("p", { class: "help" }, "Saved only on this device — back it up now and then."),
         h("div", { class: "actions" },
-          h("button", { type: "button", class: "button secondary", onclick: () => download(`gradebook-backup-${today()}.json`, new Blob([JSON.stringify(Object.assign({ students: students() }, G))], { type: "application/json" })) }, "Download backup"),
-          h("button", { type: "button", class: "button secondary", onclick: () => restoreIn.click() }, "Restore backup"), restoreIn)));
+          h("button", { type: "button", class: "button secondary", onclick: () => impIn.click() }, "Import Excel workbook"),
+          dropMenu("Backup", [
+            ["Download backup", () => download(`gradebook-backup-${today()}.json`, new Blob([JSON.stringify(Object.assign({ students: students() }, G))], { type: "application/json" }))],
+            ["Restore backup…", () => restoreIn.click()]]),
+          impIn, restoreIn), impMsg));
   }
 
   /* ----- toast ----- */
@@ -1086,7 +1081,7 @@
   function open(container) {
     root = container; load(); root.innerHTML = "";
     root.appendChild(h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "Gradebook"),
-      h("p", { class: "help", style: { margin: 0 } }, "Grades are saved only on this device — never posted on the website.")));
+      h("p", { class: "help", style: { margin: 0 } }, "Saved only on this device.")));
     tabsEl = h("div", { class: "pl-tabs", role: "tablist" }, TABS.map(([k, l]) => h("button", { type: "button", role: "tab", "data-tab": k, onclick: () => show(k) }, l)));
     root.appendChild(tabsEl);
     TABS.forEach(([k]) => { panels[k] = h("div", { class: "pl-panel" }); root.appendChild(panels[k]); });

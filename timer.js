@@ -95,8 +95,7 @@
     stage = h("div", { class: "cr-stage tm-stage tm-" + S.mode }, h("div", { class: "tm-face" }, ring, h("div", { class: "tm-center" }, sub, digits)), controls);
     below = h("div");
     root.append(
-      h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "Stopwatch & Timer"),
-        h("p", { class: "help", style: "margin:0" }, "Space = start / pause · R = reset · L = lap · F = full screen. Keeps running if you leave this page.")),
+      h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "Stopwatch & Timer")),
       h("div", { class: "card tm-card" }, modeBar, stage, below),
       soundCard());
     ({ timer: buildTimer, stopwatch: buildStopwatch, intervals: buildIntervals })[S.mode]();
@@ -143,11 +142,11 @@
     const tot = Math.round(t.dur / 1000);
     const hh = inp(Math.floor(tot / 3600), 23, "Hours"), mm = inp(Math.floor(tot / 60) % 60, 59, "Minutes"), ss = inp(tot % 60, 59, "Seconds");
     [hh, mm, ss].forEach(i => i.addEventListener("change", () => setDur(((+hh.value || 0) * 3600 + (+mm.value || 0) * 60 + (+ss.value || 0)) * 1000)));
-    const label = h("input", { type: "text", class: "tm-label-in", placeholder: "Label (optional) — e.g. Reading time", value: t.label, maxlength: "60" });
+    const label = h("input", { type: "text", class: "tm-label-in", placeholder: "Label (optional)", value: t.label, maxlength: "60" });
     label.addEventListener("input", () => { t.label = label.value; save(); });
     const after = h("div", { class: "tm-after" }, h("span", null, "When time's up:"),
       h("div", { class: "pl-seg" }, [["stop", "Stop at 0:00"], ["overtime", "Keep counting"], ["repeat", "Start again"]].map(([v, l]) =>
-        h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": S.after === v ? "true" : "false", title: v === "stop" ? "The alarm rings, then the timer ends" : v === "overtime" ? "The alarm rings and the timer counts how long ago it ended" : "A short chime, then it runs again for the same time",
+        h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": S.after === v ? "true" : "false", title: v === "stop" ? "Alarm, then stop" : v === "overtime" ? "Alarm, then count up" : "Chime, then repeat",
           onclick: e => { S.after = v; save(); e.currentTarget.parentNode.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === e.currentTarget ? "true" : "false")); drawTimerControls(); } }, l))));
     below.append(
       after,
@@ -223,8 +222,7 @@
     const num = (k, lab, unit, max) => { const i = h("input", { type: "number", min: "1", max, value: iv[k], class: "tm-in small", "aria-label": lab }); i.addEventListener("change", () => { iv[k] = Math.max(1, Math.min(+max, Math.round(+i.value || 1))); i.value = iv[k]; resetIv(); }); return h("label", { class: "tm-iv-f" }, h("span", null, lab), i, h("small", null, unit)); };
     below.append(h("div", { class: "tm-iv-set" }, num("work", "Work", "seconds", 3600), num("rest", "Break", "seconds", 3600), num("rounds", "Rounds", "", 99)),
       h("div", { class: "tm-presets" }, [["Quick 30/10 ×6", 30, 10, 6], ["45/15 ×8", 45, 15, 8], ["Focus 25 min / 5 ×4", 1500, 300, 4], ["Stations 5 min / 30s ×6", 300, 30, 6]].map(([l, w, r, n]) =>
-        h("button", { type: "button", class: "pl-seg-btn", onclick: () => { Object.assign(iv, { work: w, rest: r, rounds: n }); resetIv(); open(root); } }, l))),
-      h("p", { class: "help" }, "Short beeps count down the last 3 seconds of each part; the alarm sound plays at the very end."));
+        h("button", { type: "button", class: "pl-seg-btn", onclick: () => { Object.assign(iv, { work: w, rest: r, rounds: n }); resetIv(); open(root); } }, l))));
     drawIvControls();
   }
   function resetIv() { const iv = S.iv; iv.phase = "ready"; iv.round = 0; iv.running = false; iv.left = iv.work * 1000; save(); drawIvControls(); }

@@ -26,6 +26,9 @@
     let p = {}; try { p = JSON.parse(localStorage.getItem(PREFS) || "{}") || {}; } catch {}
     p = Object.assign({ who: "", show: "all", range: "year", from: "", to: "", parts: ["trends", "attendance", "grades", "behavior", "calls", "followups"], sort: "attention", onlyFlag: false }, p);
     if (!p.trendsAdded) { if (!p.parts.includes("trends")) p.parts.unshift("trends"); p.trendsAdded = 1; }
+    // one "Show" list now: a single area shown = that area's own view
+    if (p.show && p.show !== "all" && !p.oneShow) p.parts = [p.show];
+    p.oneShow = 1; p.show = p.parts.length === 1 ? p.parts[0] : "all";
     return p;
   }
   function savePrefs() { try { localStorage.setItem(PREFS, JSON.stringify(O)); } catch {} }
@@ -118,28 +121,27 @@
   function bar(names) {
     const who = h("select", { class: "pl-select ms-who", "aria-label": "Show", onchange: e => { O.who = e.target.value; savePrefs(); draw(); } },
       h("option", { value: "" }, `Everyone (${names.length})`), h("optgroup", { label: "One student" }, names.map(n => h("option", { value: n, selected: n === O.who ? true : null }, listName(n)))));
-    const showSel = h("select", { class: "pl-select ms-show", "aria-label": "Show", onchange: e => { O.show = e.target.value; savePrefs(); draw(); } },
-      SHOW.map(([k, l]) => h("option", { value: k, selected: k === (O.show || "all") ? true : null }, k === "all" ? "Show: Everything" : l)));
+    const setParts = parts => { O.parts = PARTS.map(p => p[0]).filter(k => parts.includes(k)); O.show = O.parts.length === 1 ? O.parts[0] : "all"; savePrefs(); draw(true); };
+    const nParts = O.parts.length, showLabel = nParts === PARTS.length ? "Show: Everything" : nParts === 1 ? "Show: " + (PARTS.find(p => p[0] === O.parts[0]) || ["", ""])[1] : nParts ? `Show: ${nParts} areas` : "Show: nothing";
+    const showSel = menu(showLabel, "ms-showdd", panel => put(panel,
+      PARTS.map(([k, l]) => { const c = h("input", { type: "checkbox" }); c.checked = O.parts.includes(k);
+        c.addEventListener("change", () => setParts(c.checked ? O.parts.concat(k) : O.parts.filter(x => x !== k)));
+        return h("div", { class: "ms-check-row" }, h("label", { class: "ms-check" }, c, h("span", null, l)),
+          h("button", { type: "button", class: "ms-only", title: "Show only " + l, onclick: () => setParts([k]) }, "only")); }),
+      h("div", { class: "ms-dd-row" },
+        h("button", { type: "button", class: "small-btn", onclick: () => setParts(PARTS.map(p => p[0])) }, "All"),
+        h("button", { type: "button", class: "small-btn", onclick: () => setParts(["trends", "attendance", "grades", "behavior", "calls", "followups"]) }, "Default"))));
     const range = h("select", { class: "pl-select ms-range", "aria-label": "Dates", onchange: e => { O.range = e.target.value; savePrefs(); draw(); } },
       RANGES.map(([k, l]) => h("option", { value: k, selected: k === O.range ? true : null }, "" + l)));
     const [from, to] = dates();
     const custom = O.range === "custom" ? h("div", { class: "spf-range ms-custom" },
       h("input", { type: "date", class: "pl-dt", value: from, "aria-label": "From", onchange: e => { O.from = e.target.value; savePrefs(); draw(); } }), h("span", null, "to"),
       h("input", { type: "date", class: "pl-dt", value: to, "aria-label": "To", onchange: e => { O.to = e.target.value; savePrefs(); draw(); } })) : null;
-    const opts = menu("Options", "ms-opts", panel => {
-      put(panel, h("p", { class: "ms-dd-h" }, "“Everything” includes"),
-        PARTS.map(([k, l, ic]) => { const c = h("input", { type: "checkbox" }); c.checked = on(k);
-          c.addEventListener("change", () => { O.parts = PARTS.map(p => p[0]).filter(x => x === k ? c.checked : on(x)); savePrefs(); draw(true); });
-          return h("label", { class: "ms-check" }, c, h("span", null, l)); }),
-        h("div", { class: "ms-dd-row" },
-          h("button", { type: "button", class: "small-btn", onclick: () => { O.parts = PARTS.map(p => p[0]); savePrefs(); draw(true); } }, "All"),
-          h("button", { type: "button", class: "small-btn", onclick: () => { O.parts = ["trends", "attendance", "grades", "behavior", "calls", "followups"]; savePrefs(); draw(true); } }, "Default")));
-      if (!O.who) {
-        const f = h("input", { type: "checkbox" }); f.checked = O.onlyFlag; f.addEventListener("change", () => { O.onlyFlag = f.checked; savePrefs(); draw(true); });
-        put(panel, h("p", { class: "ms-dd-h" }, "Whole class"), h("label", { class: "ms-check" }, f, h("span", null, "Only students who need attention")),
-          h("p", { class: "ms-dd-h" }, "Sort"), h("select", { class: "pl-select", "aria-label": "Sort", onchange: e => { O.sort = e.target.value; savePrefs(); draw(true); } },
-            SORTS.map(([k, l]) => h("option", { value: k, selected: k === O.sort ? true : null }, l))));
-      }
+    const opts = O.who ? null : menu("Options", "ms-opts", panel => {
+      const f = h("input", { type: "checkbox" }); f.checked = O.onlyFlag; f.addEventListener("change", () => { O.onlyFlag = f.checked; savePrefs(); draw(true); });
+      put(panel, h("label", { class: "ms-check" }, f, h("span", null, "Only students who need attention")),
+        h("p", { class: "ms-dd-h" }, "Sort"), h("select", { class: "pl-select", "aria-label": "Sort", onchange: e => { O.sort = e.target.value; savePrefs(); draw(true); } },
+          SORTS.map(([k, l]) => h("option", { value: k, selected: k === O.sort ? true : null }, l))));
     });
     const add = menu("+ Add", "ms-add", panel => put(panel, 
       h("p", { class: "ms-dd-h" }, O.who ? "Add for " + O.who : "Add"),
@@ -150,14 +152,12 @@
       tool("reports") ? h("button", { type: "button", class: "ms-dd-item", onclick: () => goTool("reports") }, "Report cards & PTA sheets") : null));
     return h("div", { class: "card ms-bar" },
       h("div", { class: "ms-row" }, h("div", { class: "ms-pick" },
-        O.who ? h("button", { type: "button", class: "small-btn", "aria-label": "Previous student", disabled: names.indexOf(O.who) <= 0 ? true : null, onclick: () => { O.who = names[names.indexOf(O.who) - 1]; savePrefs(); draw(); } }, "‹") : null,
-        who, names.length > 6 ? selectSearch(who) : null,
-        O.who ? h("button", { type: "button", class: "small-btn", "aria-label": "Next student", disabled: names.indexOf(O.who) >= names.length - 1 ? true : null, onclick: () => { O.who = names[names.indexOf(O.who) + 1]; savePrefs(); draw(); } }, "›") : null,
+        who, studentPicker(who),
         O.who ? h("button", { type: "button", class: "small-btn", onclick: () => { O.who = ""; savePrefs(); draw(); } }, "Whole class") : null),
         showSel, range, custom, h("span", { class: "ms-gap" }), opts, add, more,
         h("button", { type: "button", class: "button ms-report", onclick: () => report(names) }, "Report")),
-      O.show !== "all" ? null : h("div", { class: "ms-chips" }, PARTS.filter(([k]) => on(k)).map(([k, l, ic]) => h("button", { type: "button", class: "ms-chip", title: "Hide " + l, onclick: () => { O.parts = O.parts.filter(x => x !== k); savePrefs(); draw(); } }, l, h("span", { "aria-hidden": "true" }, " ×"))),
-        O.parts.length ? null : h("span", { class: "help" }, "Nothing chosen — open Options to pick what to show.")));
+      h("div", { class: "ms-chips" }, PARTS.filter(([k]) => O.parts.includes(k)).map(([k, l, ic]) => h("button", { type: "button", class: "ms-chip", title: "Hide " + l, onclick: () => setParts(O.parts.filter(x => x !== k)) }, l, h("span", { "aria-hidden": "true" }, " ×"))),
+        O.parts.length ? null : h("span", { class: "help" }, "Nothing chosen.")));
   }
 
   /* ---------- whole class ---------- */
@@ -205,8 +205,7 @@
             absent.includes(r.n) ? h("span", { class: "ms-tag" }, "absent") : null)),
           cols.map(([, f]) => h("td", null, f(r))),
           h("td", { class: "ms-why" }, r.why.length ? h("span", { class: "ms-flag", title: r.why.join(", ") }, "Needs attention: " + r.why.join(" · ")) : null)))))) :
-        h("p", { class: "pl-empty" }, "No one needs attention right now."),
-      h("p", { class: "help", style: { margin: "8px 0 0" } }, "Click a student to see everything about them. Flagged = low grade, attendance under 85%, 3+ infractions, or an open follow-up.")));
+        h("p", { class: "pl-empty" }, "No one needs attention right now.")));
     // one area chosen: every entry for the whole class, newest first (Edit / Delete right here)
     const stuCol = n => h("td", { class: "tp-nowrap" }, h("button", { type: "button", class: "gb-link", onclick: () => open(n) }, h("b", null, n)));
     if (O.show === "behavior" && P().behaviorData) {
@@ -277,14 +276,13 @@
     const y = window.scrollY, openDd = [...root.querySelectorAll(".ms-dd.open")].map(x => x.className.split(" ").find(c => c !== "ms-dd" && c !== "open"));
     O = prefs();
     root.innerHTML = "";
-    root.appendChild(h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "Student Dashboard"),
-      h("p", { class: "help", style: { margin: 0 } }, "Grades, attendance, behavior, phone log, student info and more — in one place. Choose a student or everyone, what to show and which dates. Click anything to open or change it; Report prints it.")));
+    root.appendChild(h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "Student Dashboard")));
     const names = P().students();
-    if (!names.length) { root.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "Add your class list first (Classroom Tools → Students, or Student Info)."))); return; }
+    if (!names.length) { root.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "No students yet — add them in Student Info."))); return; }
     if (O.who && !names.includes(O.who)) O.who = "";
     root.appendChild(bar(names));
     const [from, to] = dates();
-    root.appendChild(h("p", { class: "ms-range-txt" }, `${O.who || "Everyone"} · ${(SHOW.find(s => s[0] === (O.show || "all")) || SHOW[0])[1].replace(/^\S+ /, "")} · ${P().fmtDate(from)} – ${P().fmtDate(to)}`));
+    root.appendChild(h("p", { class: "ms-range-txt" }, `${O.who || "Everyone"} · ${O.parts.length === PARTS.length ? "Everything" : O.parts.length > 3 ? O.parts.length + " areas" : O.parts.map(k => (PARTS.find(p => p[0] === k) || ["", k])[1]).join(", ") || "Nothing"} · ${P().fmtDate(from)} – ${P().fmtDate(to)}`));
     (O.who ? studentView(O.who, from, to) : classView(names, from, to)).forEach(el => el && root.appendChild(el));
     if (O.who || O.show === "behavior" || O.show === "calls" || O.show === "followups") wireActions();
     openDd.forEach(c => { const d = root.querySelector(".ms-dd." + c); if (d) { d.classList.add("open"); d.querySelector(".ms-dd-btn").setAttribute("aria-expanded", "true"); } });

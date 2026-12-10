@@ -98,17 +98,16 @@ service cloud.firestore {
     } }, "Copy rules");
     const projectLink = p => `https://console.firebase.google.com/project/${encodeURIComponent(pa.projectId)}/${p}`;
     return h("details", { class: "card plist-setup", open: open ? true : null },
-      h("summary", null, "Set up the parent list (one time, about 5 minutes)"),
+      h("summary", null, "Set up the parent list (one time)"),
       problem ? h("p", { class: "status err" }, problem) : null,
       h("ol", { class: "steps" },
-        h("li", null, "Open ", h("a", { href: projectLink("firestore"), target: "_blank", rel: "noopener" }, "Firestore in your Firebase project ↗"),
-          " (or in Firebase's left menu: ", h("b", null, "Databases & Storage → Firestore"), "; you can also search “Firestore” at the top)."),
-        h("li", null, "Click ", h("b", null, "Create database"), ". Choose the ", h("b", null, "Standard"), " edition if asked, pick a location near you (e.g. ", h("i", null, "nam5 (United States)"), "), choose ", h("b", null, "Start in production mode"), ", and click ", h("b", null, "Create"), "."),
-        h("li", null, "Open the ", h("b", null, "Rules"), " tab, delete everything there, paste the rules below, and click ", h("b", null, "Publish"), "."),
-        h("li", null, "Come back here and click ", h("b", null, "Check again"), ".")),
+        h("li", null, "Open ", h("a", { href: projectLink("firestore"), target: "_blank", rel: "noopener" }, "Firestore in your Firebase project ↗"), "."),
+        h("li", null, h("b", null, "Create database"), " (Standard, production mode)."),
+        h("li", null, h("b", null, "Rules"), " tab: replace everything with the rules below, then ", h("b", null, "Publish"), "."),
+        h("li", null, "Click ", h("b", null, "Check again"), ".")),
       h("div", { class: "plist-rules-head" }, h("span", null, "Rules for ", h("b", null, email || "your email")), copyBtn),
       rules,
-      h("p", { class: "help" }, "These rules let ", h("b", null, "only you"), " (signed in below, with a confirmed email) see or change the parent list. Each parent can only save their own visit."));
+      h("p", { class: "help" }, "Only you can see or change the list."));
   }
 
   /* ---------- teacher sign-in to Firebase ---------- */
@@ -122,13 +121,12 @@ service cloud.firestore {
         const j = await idt(create ? "accounts:signUp" : "accounts:signInWithPassword", { email: email.value.trim(), password: pw.value, returnSecureToken: true });
         if (create) await idt("accounts:sendOobCode", { requestType: "VERIFY_EMAIL", idToken: j.idToken }).catch(() => {});
         saveSess({ email: j.email, idToken: j.idToken, refreshToken: j.refreshToken, uid: j.localId, apiKey: pa.apiKey });
-        await draw(create ? "We sent a confirmation link to " + j.email + ". Click it, then come back and press “I clicked the link”." : "");
+        await draw(create ? "Confirmation link sent to " + j.email + "." : "");
       } catch (e) { msg.className = "status err"; msg.textContent = e.message; }
     };
     return h("div", { class: "card" },
       h("h2", { class: "section-title" }, "Sign in to see your parents"),
-      h("p", { class: "help" }, "Use your own teacher account in the class's Firebase project — not a parent profile. The first time, use “Create my teacher account” (your email gets a confirmation link)."),
-      h("p", { class: "help plist-tip" }, "Give this account the ", h("b", null, "same email as your contact email"), " and the ", h("b", null, "same password as your Teacher Area password"), ". Then signing in to the Teacher Area signs you in here too, on every computer and phone — no second sign-in."),
+      h("p", { class: "help plist-tip" }, "Tip: use your contact email and Teacher Area password to be signed in here automatically."),
       h("div", { class: "two" }, h("div", { class: "field" }, h("label", null, "Your email"), email), h("div", { class: "field" }, h("label", null, "Password"), pw)),
       h("div", { class: "actions" },
         h("button", { type: "button", class: "button", onclick: () => go(false) }, "Sign in"),
@@ -136,7 +134,7 @@ service cloud.firestore {
         h("button", { type: "button", class: "small-btn", onclick: async () => {
           if (!email.value.trim()) { msg.className = "status err"; msg.textContent = "Type your email first."; return; }
           await idt("accounts:sendOobCode", { requestType: "PASSWORD_RESET", email: email.value.trim() }).catch(() => {});
-          msg.className = "status ok"; msg.textContent = "If that email has an account, a reset link is on its way.";
+          msg.className = "status ok"; msg.textContent = "Reset link sent (if that account exists).";
         } }, "Forgot password?")),
       msg);
   }
@@ -216,11 +214,11 @@ service cloud.firestore {
             p.blocked
               ? h("button", { type: "button", class: "small-btn", onclick: async () => { await unblock(p.email, p.id); draw("✓ " + (p.name || p.email) + " can sign in again."); } }, "Unblock")
               : h("button", { type: "button", class: "small-btn danger", onclick: async () => {
-                  if (!confirm(`Block ${p.name || p.email}? They won't be able to open the Parent Portal.`)) return;
+                  if (!confirm(`Block ${p.name || p.email}?`)) return;
                   try { await block(p.email, p.id); draw("✓ Blocked " + (p.name || p.email) + ". They're signed out within a few minutes."); } catch (e) { draw(e.message, true); }
                 } }, "Block"),
             h("button", { type: "button", class: "small-btn danger", onclick: async () => {
-              if (!confirm(`Delete ${p.name || p.email}'s profile?\n\nThey'll be removed from this list and won't be able to sign in. To erase the account completely, also delete it in Firebase → Authentication → Users.`)) return;
+              if (!confirm(`Delete ${p.name || p.email}'s profile? They won't be able to sign in.`)) return;
               try {
                 await block(p.email, p.id, "deleted");
                 await Promise.all([db("DELETE", "parents/" + p.id), db("DELETE", "notes/" + p.id)]);
@@ -228,7 +226,7 @@ service cloud.firestore {
               } catch (e) { draw(e.message, true); }
             } }, "Delete"))));
       });
-      if (!rows.length) tbody.appendChild(h("tr", null, h("td", { colspan: "6", class: "th-none" }, view.list.length ? "No matches." : "No parent profiles yet. When parents make a profile (or sign in), they show up here.")));
+      if (!rows.length) tbody.appendChild(h("tr", null, h("td", { colspan: "6", class: "th-none" }, view.list.length ? "No matches." : "No parent profiles yet.")));
     }
     q.addEventListener("input", () => { view.q = q.value; fill(); });
     fill();
@@ -243,7 +241,7 @@ service cloud.firestore {
       h("div", { class: "pl-bar", style: "margin:10px 0" }, q),
       h("div", { class: "gb-scroll" }, h("table", { class: "plist-table" },
         h("thead", null, h("tr", null, ["Parent", "Child", "Email", "Status", "Joined", ""].map(x => h("th", null, x)))), tbody)),
-      h("p", { class: "help" }, "“Online now” = used the Parent Portal in the last 30 minutes. “Signed in” = stayed signed in on their device. Blocking takes effect within about 5 minutes."));
+      h("p", { class: "help" }, "Online now = last 30 minutes."));
   }
 
   function blockedCard() {
@@ -252,7 +250,6 @@ service cloud.firestore {
     const rows = view.blocked.filter((b, i, a) => a.findIndex(x => (x.email || x.uid) === (b.email || b.uid)) === i);
     return h("div", { class: "card" },
       h("h2", { class: "section-title" }, "Blocked"),
-      h("p", { class: "help" }, "Block an email address — even one that hasn't made a profile yet — so it can't open the Parent Portal."),
       h("div", { class: "pj-foot", style: "margin-top:0" }, h("label", null, "Email to block", email),
         h("button", { type: "button", class: "button secondary", onclick: async () => {
           const v = email.value.trim(); if (!/^\S+@\S+\.\S+$/.test(v)) { msg.className = "status err"; msg.textContent = "Type a full email address."; return; }
@@ -270,10 +267,9 @@ service cloud.firestore {
     if (!root) return;
     pa = (window.content && content.settings && content.settings.parentAccounts) || (typeof content !== "undefined" && content && content.settings.parentAccounts) || {};
     root.innerHTML = "";
-    root.appendChild(h("div", { class: "card" }, h("h2", { class: "section-title" }, "Parents"),
-      h("p", { class: "help", style: "margin:0" }, "See who has a parent profile and who is signed in. Edit, delete or block profiles, and block email addresses.")));
+    root.appendChild(h("div", { class: "card" }, h("h2", { class: "section-title", style: "margin:0" }, "Parents")));
     if (!pa.apiKey || !pa.projectId) {
-      root.appendChild(h("div", { class: "card" }, h("p", { style: "margin:0" }, "First connect Firebase: open the ", h("b", null, "Access & Wording"), " tab, choose ", h("b", null, "Parent profiles"), ", paste the Web API key and Project ID, and click Save & Publish.")));
+      root.appendChild(h("div", { class: "card" }, h("p", { style: "margin:0" }, "Connect Firebase first: ", h("b", null, "Access & Wording → Parent profiles"), ".")));
       return;
     }
     const loading = h("p", { class: "help" }, "Loading…"); root.appendChild(loading);
@@ -285,7 +281,7 @@ service cloud.firestore {
     root.appendChild(who);
     if (!T.verified) {
       root.appendChild(h("div", { class: "card" }, h("h3", null, "Confirm your email"),
-        h("p", null, flashText || ("Firebase sent a confirmation link to " + T.email + ". Click the link in that email, then press the button below.")),
+        h("p", null, flashText || ("Click the confirmation link sent to " + T.email + ".")),
         h("div", { class: "actions" },
           h("button", { type: "button", class: "button", onclick: () => draw() }, "I clicked the link"),
           h("button", { type: "button", class: "small-btn", onclick: async () => { await idt("accounts:sendOobCode", { requestType: "VERIFY_EMAIL", idToken: T.idToken }).catch(() => {}); draw("Sent again to " + T.email + ". Check spam too."); } }, "Send the link again"))));

@@ -34,7 +34,7 @@
   function crTrail() { if (crChooser) return; const on = document.querySelector('[data-view="classroom"] .cr-tool[aria-current="true"]'); TeacherSections.setTrail("Classroom Tools", on ? on.textContent.trim() : null); }
 
   /* ---------- Classroom Tools view: tool bar, or a page of buttons / a list ---------- */
-  const CR_DESC = { students: "Your class list and who's absent today", groups: "Make random groups in one click", number: "Pick a random number", picker: "Pick a random student", raffle: "Tickets, a drawing and a winner", prizes: "Mystery prize boxes", timer: "Countdown, stopwatch and work/break intervals" };
+  const CR_DESC = { students: "Your class list and who's absent today", groups: "Make random groups in one click", number: "Pick a random number", picker: "Pick a random student", raffle: "Tickets, a drawing and a winner", prizes: "Mystery prize boxes", timer: "Countdown, stopwatch and work/break intervals", dreidel: "Spin, pot and players", presenter: "Multiple-choice questions on the board" };
   const CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>';
   let crChooser = null, crCur = null;
   function crSec() { return views.classroom && views.classroom.querySelector("#classroom"); }
@@ -162,7 +162,7 @@
     const box = views.settings; box.innerHTML = "";
     box.appendChild(h("div", { class: "card" },
       h("h1", { class: "page-title" }, "Settings"),
-      h("p", { class: "help" }, "Settings for this offline copy. They're saved only in this browser on this computer.")));
+      h("p", { class: "help" }, "Saved only in this browser on this computer.")));
 
     // your details
     const n = savedNames() || { teacherName: SITE.teacherName || "", grade: SITE.grade || "" };
@@ -184,7 +184,7 @@
     // how each section opens
     const rows = h("div", { class: "sec-set" }), msg2 = h("p", { class: "status" });
     const manyTools = document.querySelectorAll(".tt-switch button[data-tool]").length > 1;
-    const secs = [["tools", "Teacher Tools", "Master view, student profile, behavior & notes, attendance, seating, phone log, gradebook, student info, support, PDF tools"], ["classroom", "Classroom Tools", "Students, groups, random picks, raffle, prize boxes, timer"]]
+    const secs = [["tools", "Teacher Tools", ""], ["classroom", "Classroom Tools", ""]]
       .filter(([id]) => id === "classroom" ? (MAIN_ID === "classroom" || !!views.classroom) : manyTools);
     secs.forEach(([id, label, sub]) => {
       const curStyle = TeacherSections.styleOf(id), seg = h("div", { class: "pl-seg" });
@@ -192,18 +192,16 @@
         TeacherSections.setStyle(id, v);
         seg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === e.currentTarget ? "true" : "false"));
         msg2.className = "status ok"; msg2.innerHTML = "";
-        const how = v === "bar" ? "the tool bar" : v === "buttons" ? "a page of buttons" : "a list of choices";
         if (id === "classroom" && MAIN_ID !== "classroom") {                 // the Classroom Tools page in this file changes right away
           if (crOpen) crSetup();
-          msg2.append(`✓ ${label} now opens with ${how}. `, h("button", { type: "button", class: "small-btn", onclick: () => show("classroom") }, "See it now"));
-        } else msg2.append(`✓ ${label} will open with ${how}. `, h("button", { type: "button", class: "small-btn", onclick: () => location.reload() }, "See it now"));
+          msg2.append("✓ Saved. ", h("button", { type: "button", class: "small-btn", onclick: () => show("classroom") }, "See it now"));
+        } else msg2.append("✓ Saved. ", h("button", { type: "button", class: "small-btn", onclick: () => location.reload() }, "See it now"));
       } }, l)));
-      rows.appendChild(h("div", { class: "sec-set-row" }, h("div", null, h("strong", null, label), h("small", null, sub)), seg));
+      rows.appendChild(h("div", { class: "sec-set-row" }, h("div", null, h("strong", null, label), sub ? h("small", null, sub) : null), seg));
     });
     if (secs.length)
       box.appendChild(h("div", { class: "card" },
         h("h2", { class: "section-title" }, "How Sections Open"),
-        h("p", { class: "help" }, "“Tool bar” shows the tools across the top. “Buttons” or “List” opens a page of choices; press one to go to that tool, and use ‹ Back to return to the choices."),
         rows, window.toolDescSetting ? toolDescSetting() : null, msg2));
 
     // what shows on Home
@@ -212,7 +210,7 @@
       const wrap = h("div", { class: "ol-home-set" }); box.appendChild(wrap); TeacherHome.settingsCard(wrap);
       wrap.querySelectorAll(":scope > .card ~ .card").forEach(c => c.remove());   // section choices are in the card above
       if (!document.getElementById("ol-home-css")) document.head.appendChild(h("style", { id: "ol-home-css" }, ".ol-home-set > .card ~ .card { display: none; }"));
-      const help = wrap.querySelector(".help"); if (help) help.textContent = "Choose what shows on Home in this offline copy and in what order. Saved right away, on this computer.";
+      const help = wrap.querySelector(".help"); if (help) help.textContent = "Saved on this computer.";
     }
     // back up / restore
     if (window.TeacherBackup) box.appendChild(TeacherBackup.card());
@@ -221,7 +219,7 @@
     const built = OC.built ? new Date(OC.built + "T12:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "";
     box.appendChild(h("div", { class: "card" },
       h("h2", { class: "section-title" }, "About This Offline Copy"),
-      h("p", { class: "help" }, `Downloaded from your website${built ? " on " + built : ""}. It works with no internet. Your work is saved only in this browser on this computer — it doesn't sync with the website. To get the newest version of the tools, download it again from the website: Settings → Use the Tools Offline.`),
+      h("p", { class: "help" }, `Downloaded${built ? " " + built : ""}. Works with no internet. Saved only in this browser — doesn't sync with the website. Download again for updates.`),
       h("div", { class: "actions" }, h("a", { class: "button secondary", href: OC.site + "portal.html#settings", target: "_blank", rel: "noopener", style: "text-decoration:none" }, "Open the website's Settings"))));
   }
   window.OfflinePage = { show };

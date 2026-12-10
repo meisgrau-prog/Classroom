@@ -207,7 +207,7 @@
       if (!opts.student && (!base.student || editing)) {
         const sel = h("select", { class: "pl-select", onchange: e => { st.student = e.target.value; draw(); } },
           h("option", { value: "" }, "Choose a student…"), students().map(n => h("option", { value: n, selected: n === st.student ? true : null }, listName(n))));
-        form.appendChild(students().length > 6 ? h("div", { class: "pl-pickrow" }, sel, selectSearch(sel)) : sel);
+        form.appendChild(h("div", { class: "pl-pickrow" }, sel, studentPicker(sel)));
       }
       if (METHODS_().length) { form.appendChild(h("p", { class: "pl-label" }, "How did you reach them?")); form.appendChild(seg(METHODS_(), () => st.method, v => st.method = v, true)); }
       form.appendChild(h("p", { class: "pl-label" }, "Result"));
@@ -249,7 +249,7 @@
       const fu = h("label", { class: "pl-check" }, h("input", { type: "checkbox", checked: st.follow ? true : null, onchange: e => { st.follow = e.target.checked; if (!st.follow) st.when = null; draw(); } }), " Needs follow-up");
       form.appendChild(fu);
       if (st.follow) form.appendChild(seg(WHEN_().map(w => w.label), () => st.when ? st.when.label : "", v => st.when = v ? WHEN_().find(w => w.label === v) : null, true));
-      if (st.follow && editing && !st.when && base.followUp && base.followUp.due) form.appendChild(h("p", { class: "help", style: { margin: "4px 0 0" } }, "Currently due " + fmtShort(base.followUp.due) + " — pick a time above to change it."));
+      if (st.follow && editing && !st.when && base.followUp && base.followUp.due) form.appendChild(h("p", { class: "help", style: { margin: "4px 0 0" } }, "Due " + fmtShort(base.followUp.due) + "."));
 
       form.appendChild(h("p", { class: "pl-label" }, "Date and time"));
       form.appendChild(h("input", { type: "datetime-local", class: "pl-dt", value: st.ts, onchange: e => { if (e.target.value) st.ts = e.target.value; } }));
@@ -258,7 +258,7 @@
       form.appendChild(msg);
       form.appendChild(h("div", { class: "pl-actions" },
         editing ? h("button", { type: "button", class: "small-btn danger pl-del", onclick: () => {
-          if (!confirm(`Delete this call with ${base.student}? It will be removed as if it never happened.`)) return;
+          if (!confirm(`Delete this call with ${base.student}?`)) return;
           const u = snapshotUndo(`Deleted call with ${base.student}.`); S.calls = S.calls.filter(x => x !== base); save(); close(); refresh(); u();
         } }, "Delete this call") : null,
         !editing && st.student && S.calls.some(c => c.student === st.student) ? h("button", { type: "button", class: "small-btn pl-past-btn", "aria-expanded": showPast ? "true" : "false", onclick: () => { showPast = !showPast; draw(); } }, `Edit a past call (${S.calls.filter(c => c.student === st.student).length}) ${showPast ? "▴" : "▾"}`) : null,
@@ -272,7 +272,7 @@
             h("span", { class: "pl-past-btns" },
               h("button", { type: "button", class: "small-btn", onclick: () => { close(); openForm({ edit: c }); } }, "Edit"),
               h("button", { type: "button", class: "small-btn danger", onclick: () => {
-                if (!confirm(`Delete the call with ${c.student} on ${fmtShort(c.ts.slice(0, 10))}? It will be removed as if it never happened.`)) return;
+                if (!confirm(`Delete the call with ${c.student} on ${fmtShort(c.ts.slice(0, 10))}?`)) return;
                 const u = snapshotUndo(`Deleted call with ${c.student}.`); S.calls = S.calls.filter(x => x !== c); save(); refresh(); u(); draw();
               } }, "Delete"))))));
       }
@@ -336,7 +336,7 @@
         } }, "Done"),
         h("button", { type: "button", class: "small-btn", onclick: () => openForm({ edit: c }) }, "Edit"),
         compact ? null : h("button", { type: "button", class: "small-btn danger", onclick: () => {
-          if (!confirm(`Delete this call with ${c.student}? It will be removed as if it never happened.`)) return;
+          if (!confirm(`Delete this call with ${c.student}?`)) return;
           const u = snapshotUndo(`Deleted call with ${c.student}.`); S.calls = S.calls.filter(x => x !== c); save(); refresh(); u();
         } }, "Delete")));
     return card;
@@ -346,8 +346,8 @@
     const p = panels.log; p.innerHTML = "";
     const names = students();
     if (!names.length) {
-      p.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "Add your class list first."),
-        h("button", { type: "button", class: "button", onclick: () => show("students") }, "Go to Students")));
+      p.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "No students yet."),
+        h("a", { class: "button", href: "teacher-tools.html#info", onclick: e => { const b = document.querySelector('.tt-switch [data-tool="info"]'); if (b) { e.preventDefault(); b.click(); window.scrollTo({ top: 0 }); } } }, "Add students in Student Info")));
       return;
     }
     const today = todayStr();
@@ -418,8 +418,7 @@
       h("div", { class: "stu-tools" }, q, sortSel, filt),
       h("div", { class: "stu-scroll" }, h("table", { class: "stu-table" },
         h("thead", null, h("tr", null, h("th", null, "Student"), h("th", null, "Last contact"), h("th", null, "How / result"), h("th", { class: "stu-num" }, "Calls"), h("th", null, "Status"), h("th", null, ""))),
-        tbody)),
-      h("p", { class: "help", style: { margin: "8px 0 0" } }, "Click a student to log a call.")));
+        tbody))));
     fill();
   }
 
@@ -461,7 +460,7 @@
     const bar = h("div", { class: "card pl-bar" },
       (() => { const sel = h("select", { class: "pl-select", onchange: e => { histF.student = e.target.value; drawHistory(); } },
         h("option", { value: "" }, "All students"), allNames.map(n => h("option", { value: n, selected: histF.student === n ? true : null }, listName(n))));
-        return h("label", null, "Student ", sel, allNames.length > 6 ? selectSearch(sel) : null); })(),
+        return h("label", null, "Student ", sel, studentPicker(sel)); })(),
       h("label", null, "Type ", h("select", { class: "pl-select", onchange: e => { histF.type = e.target.value; drawHistory(); } },
         h("option", { value: "" }, "All types"), CATS().map(c => h("option", { value: c.key, selected: histF.type === c.key ? true : null }, c.label)))),
       h("label", { class: "pl-check" }, h("input", { type: "checkbox", checked: histF.followOnly ? true : null, onchange: e => { histF.followOnly = e.target.checked; drawHistory(); } }), " Follow-ups only"),
@@ -526,26 +525,16 @@
       try {
         const data = JSON.parse(await f.text());
         if (!data || !Array.isArray(data.calls)) throw new Error();
-        if (!confirm(`Replace the phone log on this device with the backup (${data.calls.length} calls)?`)) return;
+        if (!confirm(`Replace the phone log with this backup (${data.calls.length} calls)?`)) return;
         S = Object.assign({ calls: [], settings: S.settings }, data); if (Array.isArray(data.students)) setStudents(data.students); delete S.students; if (!S.settings) S.settings = DEFAULTS();
         save(); refresh(); msg.className = "status ok"; msg.textContent = "✓ Backup restored.";
       } catch { msg.className = "status err"; msg.textContent = "That file isn't a phone log backup."; }
       e.target.value = "";
     } });
-    p.appendChild(h("div", { class: "card" },
-      h("h3", null, "Class list"),
-      h("p", { class: "help" }, "Paste or type your students, one name per line. This is the same list used in Classroom Tools."),
-      area,
-      h("div", { class: "actions" }, h("button", { type: "button", class: "button", onclick: () => {
-        const seen = new Set();
-        const names = area.value.split("\n").map(s => s.replace(/\s+/g, " ").trim()).filter(n => n && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase()));
-        setStudents(names);
-        save(); msg.className = "status ok"; msg.textContent = `✓ Saved ${names.length} students.`; refresh(true);
-      } }, "Save")),
-      msg));
+    p.appendChild(h("div", { class: "card" }, h("h3", null, "Class list"), h("p", { class: "help" }, "The class list is kept in ", h("a", { href: "teacher-tools.html#info", onclick: e => { const b = document.querySelector('.tt-switch [data-tool="info"]'); if (b) { e.preventDefault(); b.click(); window.scrollTo({ top: 0 }); } } }, "Student Info"), "."), msg));
     p.appendChild(h("div", { class: "card" },
       h("h3", null, "Backup"),
-      h("p", { class: "help" }, "The phone log is private: it's saved only in this browser on this device, never on the website. Download a backup now and then, and use Restore to move it to another computer."),
+      h("p", { class: "help" }, "Saved only on this device — back it up now and then."),
       h("div", { class: "actions" },
         h("button", { type: "button", class: "button secondary", onclick: () => {
           const blob = new Blob([JSON.stringify(Object.assign({ students: students() }, S), null, 2)], { type: "application/json" });
@@ -571,7 +560,7 @@
         let card;
         const name = h("input", { type: "text", class: "pl-set-name", value: c.label, "aria-label": "Category name", oninput: e => { c.label = e.target.value; dirty(); } });
         const color = h("input", { type: "color", value: c.color, "aria-label": "Category color", oninput: e => { c.color = e.target.value; card.style.setProperty("--c", c.color); card.style.setProperty("--bg", tint(c.color)); dirty(); } });
-        const subs = h("textarea", { class: "pl-set-subs", rows: String(Math.max(3, c.subs.length + 1)), placeholder: "Subcategories, one per line (leave empty for none)", oninput: e => { c.subs = lines(e.target.value); dirty(); } });
+        const subs = h("textarea", { class: "pl-set-subs", rows: String(Math.max(3, c.subs.length + 1)), placeholder: "Subcategories, one per line", oninput: e => { c.subs = lines(e.target.value); dirty(); } });
         subs.value = c.subs.join("\n");
         const move = dir => () => {
           const others = d.cats.filter(x => !x.removed), j = others.indexOf(c) + dir;
@@ -589,7 +578,7 @@
         catsBox.appendChild(card);
       });
       const removed = d.cats.filter(c => c.removed);
-      if (removed.length) catsBox.appendChild(h("p", { class: "help" }, "Removed (click to bring back): ",
+      if (removed.length) catsBox.appendChild(h("p", { class: "help" }, "Removed: ",
         removed.map(c => h("button", { type: "button", class: "small-btn", style: { marginLeft: "6px" }, onclick: () => { delete c.removed; dirty(); drawCats(); } }, "↩ " + c.label))));
     }
     drawCats();
@@ -637,29 +626,27 @@
 
     p.append(
       h("div", { class: "card" }, h("h3", null, "Categories"),
-        h("p", { class: "help" }, "What a call can be about. Change the name and color, and list the subcategories (put your subjects under Academics). Removing a category hides it for new calls; past calls keep it."),
         catsBox, h("div", { class: "actions" }, addCat)),
       h("div", { class: "pl-set-two" },
-        h("div", { class: "card" }, h("h3", null, "\"How\" choices"), h("p", { class: "help" }, "How you reached the family: phone call, email, text… One per line. The first one is selected by default. Leave empty to hide this question."), methods),
-        h("div", { class: "card" }, h("h3", null, "Tip"), h("p", { class: "help", style: "margin:0" }, "Use “How” for the way you reached them (Phone call, Email…) and “Result” for what happened (Spoke, Left message, Got a reply…). Both show in the History, printouts and the Excel download."))),
+        h("div", { class: "card" }, h("h3", null, "\"How\" choices"), h("p", { class: "help" }, "One per line; first is the default. Empty hides it."), methods),
+        h("div", { class: "card" }, h("h3", null, "Result buttons"), h("p", { class: "help" }, "One per line; first is the default."), results)),
       h("div", { class: "pl-set-two" },
-        h("div", { class: "card" }, h("h3", null, "Result buttons"), h("p", { class: "help" }, "One per line. The first one is selected by default."), results),
-        h("div", { class: "card" }, h("h3", null, "\"Spoke with\" choices"), h("p", { class: "help" }, "One per line. Leave empty to hide this question."), who)),
+        h("div", { class: "card" }, h("h3", null, "\"Spoke with\" choices"), h("p", { class: "help" }, "One per line. Empty hides it."), who),
+        h("div", { class: "card" }, h("h3", null, "Follow-up choices"), whenBox)),
       h("div", { class: "pl-set-two" },
-        h("div", { class: "card" }, h("h3", null, "Follow-up choices"), h("p", { class: "help" }, "The \"when\" buttons under Needs follow-up."), whenBox),
         h("div", { class: "card" }, h("h3", null, "Timing"),
           h("p", { class: "pl-set-row" }, "Green bar if contacted within", green, "weeks"),
           h("p", { class: "pl-set-row" }, "Due for a call after", due, "weeks (grey bar)"),
           h("p", { class: "help" }, "In between is gold."))),
       h("div", { class: "card pl-set-save" }, saveBtn,
         h("button", { type: "button", class: "small-btn", onclick: () => {
-          if (confirm("Put all phone log settings back to the original? (Your calls are not affected.)")) { S.settings = DEFAULTS(); save(); refresh(true); drawSettings(); }
+          if (confirm("Reset all phone log settings? Calls are kept.")) { S.settings = DEFAULTS(); save(); refresh(true); drawSettings(); }
         } }, "Reset to original"),
         msg));
   }
 
   /* ---------- shell ---------- */
-  const TABS = [["log", "Log a Call"], ["follow", "Follow-ups"], ["history", "History"], ["students", "Students"], ["settings", "Settings"]];
+  const TABS = [["log", "Log a Call"], ["follow", "Follow-ups"], ["history", "History"], ["students", "Backup"], ["settings", "Settings"]];
   function show(key) {
     current = key;
     tabsEl.querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === key ? "true" : "false"));
@@ -681,13 +668,13 @@
     root = container; load();
     root.innerHTML = "";
     root.appendChild(h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "Phone Log"),
-      h("p", { class: "help", style: { margin: 0 } }, "Calls with families. Saved only on this device — never posted on the website.")));
+      h("p", { class: "help", style: { margin: 0 } }, "Saved only on this device.")));
     tabsEl = h("div", { class: "pl-tabs", role: "tablist" });
     TABS.forEach(([k, label]) => tabsEl.appendChild(h("button", { type: "button", role: "tab", "data-tab": k, onclick: () => show(k) },
       label, k === "follow" ? h("span", { class: "pl-tab-badge hidden" }) : null)));
     root.appendChild(tabsEl);
     TABS.forEach(([k]) => { panels[k] = h("div", { class: "pl-panel" }); root.appendChild(panels[k]); });
-    show(students().length ? "log" : "students");
+    show("log");
   }
   // numbers for the Teacher Area dashboard
   function summary() {

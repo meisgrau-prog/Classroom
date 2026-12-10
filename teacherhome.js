@@ -9,18 +9,20 @@
 
   const WIDGETS = [
     ["stats", "At a glance", "Families due for a call, follow-ups due, calls this week", true],
-    ["birthdays", "This week's birthdays", "Students with a birthday this week (add birthdays below)", true],
+    ["lessons", "Today's lessons", "Today's periods and plans, what's on now", true],
+    ["tasks", "Tasks", "Your to-do list from Lesson Plans", true],
+    ["birthdays", "This week's birthdays", "Students with a birthday this week", true],
     ["followups", "Follow-ups", "Open follow-ups from the Phone Log, overdue first", true],
     ["gbattention", "Gradebook: needs attention", "Students below the warning line this week", true],
     ["gbmissing", "Gradebook: grades still to enter", "Categories with no grades yet today / this week", true],
     ["gbaverages", "Gradebook: class averages", "This week's class average for each category", true],
     ["gbstars", "Gradebook: top students", "Highest averages this week", false],
-    ["support", "Student Support: plans", "Things you planned to do to help a student, oldest first", true],
+    ["support", "Student Support: plans", "Planned support, oldest first", true],
     ["duecalls", "Families due for a call", "Names of families you haven't called in a while", false],
     ["recent", "Recent calls", "The last few calls you logged", false],
     ["absent", "Absent today", "Students marked absent in Classroom Tools", false],
-    ["reminders", "My reminders", "A notes box you can type in right on the home page", true],
-    ["quick", "Quick access buttons", "Big buttons to each part of the Teacher Area", true]
+    ["reminders", "My reminders", "A notes box", true],
+    ["quick", "Quick access buttons", "Links to each part of the Teacher Area", true]
   ];
 
   /* ---------- storage ---------- */
@@ -31,7 +33,12 @@
     h.show = Object.assign(Object.fromEntries(WIDGETS.map(w => [w[0], w[3]])), h.show || {});
     const keys = WIDGETS.map(w => w[0]);
     h.order = (Array.isArray(h.order) ? h.order.filter(k => keys.includes(k)) : []);
-    keys.forEach(k => { if (!h.order.includes(k)) h.order.push(k); });
+    // a card added later goes where it sits in the original order (not at the very end)
+    keys.forEach((k, i) => {
+      if (h.order.includes(k)) return;
+      const before = keys.slice(0, i).reverse().find(x => h.order.includes(x));
+      h.order.splice(before ? h.order.indexOf(before) + 1 : 0, 0, k);
+    });
     h.reminders = typeof h.reminders === "string" ? h.reminders : "";
     return h;
   }
@@ -132,6 +139,8 @@
         h("a", { class: "ts-stat", href: "teacher-tools.html" }, h("span", { class: "ts-stat-num" }, pl.students ? String(pl.dueCalls) : "–"), h("span", { class: "ts-stat-label" }, "Families due for a call"), h("small", null, "No contact in a while")),
         h("a", { class: "ts-stat warn" + (pl.followDue ? " alert" : ""), href: "teacher-tools.html#follow" }, h("span", { class: "ts-stat-num" }, String(pl.followDue)), h("span", { class: "ts-stat-label" }, "Follow-ups due"), h("small", null, pl.followOpen + " open follow-up" + (pl.followOpen === 1 ? "" : "s"))),
         h("a", { class: "ts-stat", href: "teacher-tools.html#history" }, h("span", { class: "ts-stat-num" }, String(pl.callsThisWeek)), h("span", { class: "ts-stat-label" }, "Calls this week"), h("small", null, pl.students + " students in class"))),
+      lessons: () => window.LessonPlan && LessonPlan.todayCard(),
+      tasks: () => window.LessonPlan && LessonPlan.tasksCard(),
       birthdays: () => {
         const list = birthdaysThisWeek();
         return card("This week's birthdays", ["Student Info", "teacher-tools.html#info"],
@@ -175,14 +184,14 @@
         return card("Absent today", ["Classroom Tools", "classroom.html"], a.length ? h("div", { class: "th-tags" }, a.map(n => h("span", { class: "th-tag" }, listName(n)))) : none("Nobody marked absent."));
       },
       reminders: () => {
-        const ta = h("textarea", { class: "th-notes", rows: "4", placeholder: "Type reminders here… (saved on this device only)" });
+        const ta = h("textarea", { class: "th-notes", rows: "4", placeholder: "Reminders (this device only)" });
         ta.value = H.reminders;
         let t; ta.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { const x = getHome(); x.reminders = ta.value; saveHome(x); }, 300); });
         return card("My reminders", null, ta);
       },
       quick: () => h("div", null, h("h2", { class: "ts-h2" }, "Quick access"), h("section", { class: "ts-cards" },
-        [["classroom.html", ICON.class, "Classroom Tools", "Students, groups, random picks, raffle, prize boxes"],
-         ["teacher-tools.html", ICON.phone, "Teacher Tools", "Student profile, attendance, phone log, gradebook, student info, support & PDF tools"],
+        [["classroom.html", ICON.class, "Classroom Tools", "Who's here, groups, random picks, raffle, prizes, timer, dreidel, quiz presenter"],
+         ["teacher-tools.html", ICON.phone, "Teacher Tools", "Lesson plans, student info, attendance, gradebook, behavior, phone log, seating, reports, PDF tools"],
          ["portal.html", ICON.portal, "Parent Portal Settings", "Post classwork, homework, news & banners; who can see it"],
          ["parents.html", ICON.eye, "View Parent Portal", "See the site the way families see it"]].map(([href, ico, t, s]) =>
           h("a", { class: "ts-card", href }, h("span", { class: "ts-card-ico", html: ico }), h("strong", null, t), h("small", null, s)))))
@@ -196,7 +205,7 @@
       if (WIDE.includes(k)) { grid = null; container.appendChild(h("div", { class: "th-wide" }, el)); }
       else { if (!grid) { grid = h("div", { class: "th-grid" }); container.appendChild(grid); } grid.appendChild(el); }
     });
-    if (!container.children.length) container.appendChild(none("Everything is hidden. Choose what to show in Settings."));
+    if (!container.children.length) container.appendChild(none("Everything is hidden — see Settings."));
   }
 
   /* ================= SETTINGS CARD (portal.html#settings) ================= */
@@ -223,17 +232,16 @@
     drawChoices();
     container.appendChild(h("div", { class: "card" },
       h("h2", { class: "section-title" }, "Teacher Area Home Page"),
-      h("p", { class: "help" }, "Choose what shows on your Teacher Area home page and in what order. Saved right away — and to your website, so every computer and phone you sign in on looks the same. (Your reminders stay on this device.)"),
       list,
       h("div", { class: "actions" },
         h("a", { class: "button secondary", href: "teacher.html", style: "text-decoration:none" }, "See home page"),
-        h("button", { type: "button", class: "small-btn", onclick: () => { if (!confirm("Go back to the original home page choices?")) return; const r = getHome(); delete r.show; delete r.order; saveHome(r); settingsCard(container); } }, "Reset to original"))));
+        h("button", { type: "button", class: "small-btn", onclick: () => { if (!confirm("Reset the home page to the original?")) return; const r = getHome(); delete r.show; delete r.order; saveHome(r); settingsCard(container); } }, "Reset to original"))));
 
     // --- how each Teacher Area section opens ---
     const SEC_KEY = "teacher_sections_v1";
     const secRead = () => { try { return JSON.parse(localStorage.getItem(SEC_KEY) || "{}") || {}; } catch { return {}; } };
     const secRows = h("div", { class: "sec-set" });
-    [["classroom", "Classroom Tools", "Students, groups, random picks, raffle, prize boxes"], ["tools", "Teacher Tools", "Student profile, attendance, phone log, gradebook, student info, support, PDF tools"], ["portal", "Parent Portal Settings", "Classwork, homework, news, programs, banners, access, parents"]].forEach(([id, label, sub]) => {
+    [["classroom", "Classroom Tools", "Who's here, groups, random picks, raffle, prizes, timer, dreidel, quiz presenter"], ["tools", "Teacher Tools", "Lesson plans, student info, attendance, gradebook, behavior, phone log, seating, reports, PDF tools"], ["portal", "Parent Portal Settings", "Classwork, homework, news, programs, banners, access, parents"]].forEach(([id, label, sub]) => {
       const cur = secRead()[id] || "bar";
       const seg = h("div", { class: "pl-seg" });
       [["bar", "Tool bar"], ["buttons", "Buttons"], ["list", "List"]].forEach(([v, l]) => seg.appendChild(h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": cur === v ? "true" : "false", "data-sec": id, "data-val": v, onclick: e => {
@@ -246,12 +254,11 @@
     const secMsg = h("p", { class: "status" });
     container.appendChild(h("div", { class: "card" },
       h("h2", { class: "section-title" }, "Teacher Area Sections"),
-      h("p", { class: "help" }, "Choose how each section opens. “Tool bar” shows the tools across the top and opens the last one you used. “Buttons” or “List” opens a page of choices; press one to go to that tool, and use ‹ Back to return to the choices. Saved to your website, so it's the same on every device you sign in on."),
       secRows, window.toolDescSetting ? toolDescSetting() : null, secMsg));
 
     container.appendChild(h("div", { class: "card" },
       h("h2", { class: "section-title" }, "Birthdays, Parents & Student Info"),
-      h("p", { class: "help" }, "Load an Excel sheet with birthdays, parents' names, phones, emails and more — or type it in — in Teacher Tools → Student Info. Birthdays show on your home page during the week of the birthday."),
+      h("p", { class: "help" }, "Birthdays show on the home page that week."),
       h("div", { class: "actions" }, h("a", { class: "button", href: "teacher-tools.html#info", style: "text-decoration:none" }, "Open Student Info"))));
   }
 

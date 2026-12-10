@@ -49,7 +49,8 @@
   const teacherName = () => R.look.teacher || (window.SITE && SITE.teacherName) || ((document.querySelector(".ts-brand strong") || {}).textContent || "").trim();
   const gradeName = () => R.look.grade || (window.SITE && SITE.grade) || "";
   const sectionsNow = () => R.opts.sections || PRESETS[R.opts.preset].sections || ["grades", "attendance"];
-  const titleNow = () => R.look.title || PRESETS[R.opts.preset].title;
+  let forceTitle = null;   // the period attendance report has its own title
+  const titleNow = () => forceTitle || R.look.title || PRESETS[R.opts.preset].title;
   const dates = () => ({ from: R.opts.from || P().schoolYearStart(), to: R.opts.to || P().today() });
   const whoList = () => { const all = P().students(); return R.opts.who === "all" ? all : all.filter(n => R.opts.chosen.includes(n)); };
 
@@ -210,7 +211,7 @@
   }
   async function doPrint(names) {
     clearTimeout(prevTimer);
-    const pages = await build(names, true);
+    const pages = R.mode === "period" ? await buildPeriod(true) : await build(names, true);
     const old = document.getElementById("rp-page-css"); if (old) old.remove();
     const css = h("style", { id: "rp-page-css" }, "@page { size: letter; margin: 0; }");
     document.head.appendChild(css);
@@ -233,9 +234,12 @@
   function draw() {
     root.innerHTML = "";
     const o = R.opts, L = R.look, names = P().students();
-    root.appendChild(h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "Reports & Transcripts"),
-      h("p", { class: "help", style: "margin:0" }, "Print polished reports for parent–teacher meetings, report cards and transcripts. Choose who, what goes on it, and how it looks. Nothing leaves this device.")));
-    if (!names.length) { root.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "Add your class list first (Classroom Tools → Students)."))); return; }
+    root.appendChild(h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "Reports & Transcripts")));
+    if (!names.length) { root.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "No students yet — add them in Student Info."))); return; }
+    injectCSS();
+    root.appendChild(h("div", { class: "pl-seg rpa-mode", role: "group", "aria-label": "Report" }, [["student", "Student reports"], ["period", "Period attendance"]].map(([k, l]) =>
+      h("button", { type: "button", class: "pl-seg-btn", "data-mode": k, "aria-pressed": (R.mode === "period" ? "period" : "student") === k ? "true" : "false", onclick: () => { R.mode = k; save(); draw(); } }, l))));
+    if (R.mode === "period") { drawPeriod(); return; }
 
     const step = (n, title, ...kids) => h("section", { class: "card rp-step" }, h("h2", { class: "rp-step-h" }, h("span", { class: "rp-step-n" }, String(n)), title), ...kids);
     const changed = (redraw) => { save(); if (redraw) draw(); else schedulePreview(); };
@@ -282,7 +286,7 @@
     const logoIn = h("input", { type: "file", accept: "image/*", class: "hidden", onchange: e => { const f = e.target.files[0]; e.target.value = ""; if (f) setLogo(f); } });
     const swatches = h("div", { class: "rp-swatches" }, Object.entries(ACCENTS).map(([k, [c1, c2, l]]) => h("button", { type: "button", class: "rp-swatch", title: l, "aria-label": l, "aria-pressed": L.accent === k ? "true" : "false", style: { "--a": c1, "--b": c2 }, onclick: e => { L.accent = k; swatches.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === e.currentTarget ? "true" : "false")); changed(); } })));
     const layoutSeg = h("div", { class: "pl-seg" }, LAYOUTS.map(([k, l, s]) => h("button", { type: "button", class: "pl-seg-btn", title: s, "aria-pressed": L.layout === k ? "true" : "false", onclick: e => { L.layout = k; layoutSeg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === e.currentTarget ? "true" : "false")); changed(); } }, l)));
-    const opening = h("textarea", { rows: "3", placeholder: "Optional — printed at the top of every report. e.g. Dear Parents, thank you for meeting with me…", oninput: e => { L.opening = e.target.value; changed(); } }); opening.value = L.opening;
+    const opening = h("textarea", { rows: "3", placeholder: "Printed at the top of every report", oninput: e => { L.opening = e.target.value; changed(); } }); opening.value = L.opening;
 
     // 6. pages
 
@@ -305,8 +309,8 @@
           extra("signatures", "Signature lines"),
           extra("notes", "Private notes", "(call & support notes)")),
         h("div", { class: "actions" }, h("button", { type: "button", class: "small-btn", onclick: commentsEditor }, "✎ Write comments for each student…"))),
-      step(5, "How it looks", h("div", { class: "two" }, field("school", "School or organization", "e.g. your school's name"), field("title", "Report title", PRESETS[o.preset].title)),
-        h("div", { class: "two" }, field("subtitle", "Line under the title (optional)", "e.g. Winter Conferences · 2026"), field("teacher", "Teacher name", teacherName())),
+      step(5, "How it looks", h("div", { class: "two" }, field("school", "School or organization"), field("title", "Report title", PRESETS[o.preset].title)),
+        h("div", { class: "two" }, field("subtitle", "Line under the title (optional)"), field("teacher", "Teacher name", teacherName())),
         h("div", { class: "two" }, field("grade", "Class / grade (optional)", gradeName() || "e.g. 5th Grade"),
           h("div", { class: "field" }, h("label", null, "Logo (optional)"), h("div", { class: "rp-logo-row" }, L.logo ? h("img", { class: "rp-logo-thumb", src: L.logo, alt: "Logo" }) : null,
             h("button", { type: "button", class: "small-btn", onclick: () => logoIn.click() }, L.logo ? "Change logo" : "Upload logo"),
@@ -317,9 +321,8 @@
       step(6, "Pages", h("p", { class: "pl-label", style: "margin-top:0" }, "Paper: Letter (8½ × 11)"),
         h("div", { class: "tp-opts", style: "margin-top:10px" },
           h("label", { class: "check-line tp-opt rp-full" }, h("input", { type: "checkbox", checked: o.fullSheet ? true : null, onchange: e => { o.fullSheet = e.target.checked; changed(); } }),
-            h("span", null, " Printing two-sided: give each student whole sheets", h("small", { class: "rp-hint rp-hint-block" }, "If a student's report ends on a front side, the back says “This page intentionally left blank,” so the next student starts on a new sheet."))),
-          extra("pageNums", "Page numbers")),
-        h("p", { class: "help" }, "Every student always starts on a new page.")));
+            h("span", null, " Printing two-sided: give each student whole sheets", h("small", { class: "rp-hint rp-hint-block" }, "Adds a blank back page when needed."))),
+          extra("pageNums", "Page numbers"))));
     const right = h("aside", { class: "rp-side" },
       h("div", { class: "card rp-side-card" },
         h("h3", null, "Preview"), previewBox,
@@ -341,6 +344,7 @@
     img.src = url;
   }
   function check() {
+    if (R.mode === "period") return checkPeriod();
     const names = whoList();
     if (!names.length) return "Choose at least one student.";
     if (!sectionsNow().length && !R.opts.comments && !R.opts.meeting && !R.opts.signatures) return "Choose at least one thing to put on the report.";
@@ -350,24 +354,25 @@
   async function go() {
     const bad = check(); if (bad) { msgEl.className = "status err"; msgEl.textContent = bad; return; }
     msgEl.className = "status"; msgEl.textContent = "Getting the pages ready…";
-    const n = await doPrint(whoList());
-    msgEl.className = "status ok"; msgEl.textContent = `✓ ${n} page${n === 1 ? "" : "s"} sent to the printer.` + (R.opts.fullSheet ? " Print two-sided (flip on the long edge)." : "");
+    const n = await doPrint(R.mode === "period" ? [] : whoList());
+    msgEl.className = "status ok"; msgEl.textContent = `✓ ${n} page${n === 1 ? "" : "s"} sent to the printer.` + (R.opts.fullSheet && R.mode !== "period" ? " Print two-sided (flip on the long edge)." : "");
   }
   function schedulePreview(ms) { clearTimeout(prevTimer); prevTimer = setTimeout(miniPreview, ms == null ? 350 : ms); }
   async function miniPreview() {
     if (!previewBox || !previewBox.isConnected) return;
-    const names = whoList(); previewBox.innerHTML = "";
-    if (!names.length) { previewBox.appendChild(h("p", { class: "help" }, "Choose a student to see a preview.")); return; }
-    const pages = await build([names[0]]);
+    const period = R.mode === "period", names = period ? paWho() : whoList(); previewBox.innerHTML = "";
+    if (!names.length) { previewBox.appendChild(h("p", { class: "help" }, "No student chosen.")); return; }
+    if (period && checkPeriod()) { previewBox.appendChild(h("p", { class: "help" }, checkPeriod())); return; }
+    const pages = period ? await buildPeriod() : await build([names[0]]);
     const pg = pages[0].cloneNode(true); area.innerHTML = "";
     const wrap = h("div", { class: "rp-doc rp-mini rp-paper-" + R.opts.paper }, pg);
-    const [c1, c2] = ACCENTS[R.look.accent] || ACCENTS.navy; wrap.style.setProperty("--rp-c1", c1); wrap.style.setProperty("--rp-c2", c2); previewBox.append(wrap, h("p", { class: "help rp-mini-cap" }, `${names[0]} · ${pages.length} page${pages.length === 1 ? "" : "s"}` + (names.length > 1 ? ` · ${names.length} students in all` : "")));
+    const [c1, c2] = ACCENTS[R.look.accent] || ACCENTS.navy; wrap.style.setProperty("--rp-c1", c1); wrap.style.setProperty("--rp-c2", c2); previewBox.append(wrap, h("p", { class: "help rp-mini-cap" }, period ? `${pages.length} page${pages.length === 1 ? "" : "s"} · ${names.length} student${names.length === 1 ? "" : "s"}` : `${names[0]} · ${pages.length} page${pages.length === 1 ? "" : "s"}` + (names.length > 1 ? ` · ${names.length} students in all` : "")));
     const fit = () => { const s = previewBox.clientWidth / pg.offsetWidth; wrap.style.setProperty("--s", s); wrap.style.height = pg.offsetHeight * s + "px"; };
     requestAnimationFrame(fit);
   }
   async function preview() {
     const bad = check(); if (bad) { msgEl.className = "status err"; msgEl.textContent = bad; return; }
-    const pages = await build(whoList());
+    const pages = R.mode === "period" ? await buildPeriod() : await build(whoList());
     const overlay = h("div", { class: "pl-overlay rp-overlay", onclick: e => { if (e.target === overlay) close(); } });
     const close = () => { overlay.remove(); area.innerHTML = ""; document.removeEventListener("keydown", esc); };
     const esc = e => { if (e.key === "Escape") close(); };
@@ -386,18 +391,185 @@
     const overlay = h("div", { class: "pl-overlay", onclick: e => { if (e.target === overlay) done(); } });
     const done = () => { overlay.remove(); draw(); };
     const rows = names.map(n => {
-      const ta = h("textarea", { rows: "3", placeholder: "A few words for " + n.split(" ")[0] + "'s family…", oninput: e => { const v = e.target.value; if (v.trim()) R.comments[n] = v; else delete R.comments[n]; save(); } });
+      const ta = h("textarea", { rows: "3", placeholder: "", oninput: e => { const v = e.target.value; if (v.trim()) R.comments[n] = v; else delete R.comments[n]; save(); } });
       ta.value = R.comments[n] || "";
       return h("div", { class: "rp-com-row" }, h("label", { class: "rp-com-name" }, n), ta);
     });
     const listEl = h("div", { class: "rp-com-list" }, rows);
     overlay.appendChild(h("div", { class: "pl-form rp-com" },
       h("div", { class: "pl-form-head" }, h("div", null, h("small", null, "Reports"), h("h2", null, "Teacher's comments")), h("button", { type: "button", class: "pl-x", "aria-label": "Close", onclick: done }, "×")),
-      h("p", { class: "help" }, "Saved as you type, on this device. Students without a comment get blank lines to write on."),
       listSearch("reports-comments", listEl, ".rp-com-row", { name: ".rp-com-name" }), listEl,
       h("div", { class: "pl-actions" }, h("button", { type: "button", class: "button", onclick: done }, "Done"))));
     document.body.appendChild(overlay);
     const first = overlay.querySelector("textarea"); if (first) first.focus();
+  }
+
+  /* ================= period attendance report ================= */
+  const A = () => window.Attendance;
+  function paOpts() {
+    if (!R.pa || !R.pa._ok) R.pa = Object.assign({ who: "all", chosen: [], pers: [], from: "", to: "", totals: true, byPer: true, detail: false, missed: true }, R.pa || {}, { _ok: 1 });
+    return R.pa;
+  }
+  const paDates = () => { const o = paOpts(); return { from: o.from || P().schoolYearStart(), to: o.to || P().today() }; };
+  const paWho = () => { const o = paOpts(), all = P().students(); return o.who === "all" ? all : all.filter(n => o.chosen.includes(n)); };
+  const paAllPers = () => { const { from, to } = paDates(); return P().periodNames ? P().periodNames(from, to) : []; };
+  const paPers = () => { const o = paOpts(), all = paAllPers(); return o.pers.length ? all.filter(x => o.pers.includes(x)) : all; };
+  function checkPeriod() {
+    const o = paOpts(), { from, to } = paDates();
+    if (from > to) return "The first date is after the second.";
+    if (!paWho().length) return "Choose at least one student.";
+    if (!paAllPers().length) return "No periods marked for these dates.";
+    if (!paPers().length) return "Choose at least one period.";
+    if (!o.totals && !o.byPer && !o.detail) return "Choose what goes on the report.";
+    return null;
+  }
+  // every number the report shows, per student
+  function paRows() {
+    const { from, to } = paDates(), pers = paPers();
+    return paWho().map(n => ({ n, ...P().periodData(n, from, to, pers) }));
+  }
+  const pct = x => { const t = x.P + x.A + x.L; return t > 0 ? Math.round((x.P + x.L) / t * 1000) / 10 : null; };
+  const missText = x => !x ? "—" : [["A", x.A], ["L", x.L], ["E", x.E]].filter(([, v]) => v).map(([k, v]) => v + k).join(" ") || "0";
+  function periodReportBlocks() {
+    const o = paOpts(), { from, to } = paDates(), pers = paPers(), rows = paRows(), all = paAllPers();
+    const sec = (title, sub, ...kids) => h("section", { class: "tp-sec" }, h("h3", { class: "tp-h" }, title, sub ? h("span", null, sub) : null), ...kids);
+    const tbl = (cols, trs, cls) => h("table", { class: "tp-table tp-compact " + (cls || "") }, h("thead", null, h("tr", null, cols.map(c => h("th", typeof c === "object" ? { class: c.cls } : null, typeof c === "object" ? c.t : c)))), h("tbody", null, trs));
+    const pctTd = v => h("td", { class: "num" }, v == null ? "—" : h("span", { class: "tp-pct " + (v >= 95 ? "g" : v >= 85 ? "y" : "r") }, v + "%"));
+    const out = [h("div", { class: "rp-opening rpa-meta" }, `${P().fmtDate(from)} – ${P().fmtDate(to)} · ${pers.length === all.length ? "All periods" : pers.join(", ")} · ${rows.length} student${rows.length === 1 ? "" : "s"}`)];
+    if (o.totals) {
+      const sum = { P: 0, A: 0, L: 0, E: 0 }; rows.forEach(r => Object.keys(sum).forEach(k => { sum[k] += r.c[k]; }));
+      out.push(sec("Totals", `${sum.P + sum.A + sum.L + sum.E} period marks`, tbl(["Student", ...["Present", "Absent", "Late", "Excused", "Periods"].map(t => ({ t, cls: "num" })), { t: "Attendance", cls: "num" }],
+        rows.map(r => h("tr", null, h("td", { class: "tp-nowrap" }, h("b", null, listName(r.n))), ["P", "A", "L", "E"].map(k => h("td", { class: "num" + (k !== "P" && r.c[k] ? " strong" : "") }, String(r.c[k]))), h("td", { class: "num" }, String(r.taken)), pctTd(r.pct)))
+          .concat(rows.length > 1 ? [h("tr", { class: "rpa-total" }, h("td", null, h("b", null, "Class")), ["P", "A", "L", "E"].map(k => h("td", { class: "num strong" }, String(sum[k]))), h("td", { class: "num strong" }, String(sum.P + sum.A + sum.L + sum.E)), pctTd(pct(sum)))] : []))));
+    }
+    if (o.byPer) out.push(sec("By Period", "absent (A) · late (L) · excused (E)", tbl(["Student", ...pers.map(t => ({ t, cls: "num" }))],
+      rows.map(r => h("tr", null, h("td", { class: "tp-nowrap" }, h("b", null, listName(r.n))), pers.map(x => h("td", { class: "num" + (r.by[x] && r.by[x].A ? " strong" : "") }, missText(r.by[x]))))), "rpa-by")));
+    if (o.detail) {
+      const S = A() ? A().read() : {}, PD = S.periods || {};
+      const dates = Object.keys(PD).filter(d => d >= from && d <= to).sort();
+      out.push(sec("By Date", o.missed ? "absent, late or excused" : null, rows.map(r => {
+        const ds = dates.filter(d => pers.some(x => { const v = ((PD[d] || {})[x] || {})[r.n]; return v && (!o.missed || v !== "P"); }));
+        return h("div", { class: "tp-sub" }, h("h4", null, listName(r.n), h("span", { class: "rpa-sub" }, ` ${r.c.A} absent · ${r.c.L} late · ${r.c.E} excused`)),
+          ds.length ? tbl(["Date", ...pers.map(t => ({ t, cls: "num" }))], ds.map(d => h("tr", null, h("td", { class: "tp-date" }, P().fmtDate(d)), pers.map(x => { const v = ((PD[d] || {})[x] || {})[r.n] || ""; return h("td", { class: "num" }, v ? h("span", { class: "tp-att " + v }, v) : "·"); }))), "rpa-detail")
+            : h("p", { class: "tp-empty" }, r.taken ? "Present every period." : "No period marks."));
+      })));
+    }
+    return out;
+  }
+  async function buildPeriod(forPrint) {
+    stage(forPrint ? "rp-print" : "rp-stage");
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    forceTitle = "Period Attendance";
+    try {
+      const pages = layOut(null, [...headerBlock(null), ...periodReportBlocks()]);
+      pages.forEach((pg, i) => { pg.querySelector(".rp-foot-l").textContent = "Period Attendance"; if (R.opts.pageNums && pages.length > 1) pg.querySelector(".rp-foot-r").textContent = `Page ${i + 1} of ${pages.length}`; });
+      return pages;
+    } finally { forceTitle = null; }
+  }
+  // spreadsheets
+  function paSheets() {
+    const o = paOpts(), { from, to } = paDates(), pers = paPers(), rows = paRows();
+    const title = [{ v: `Period attendance — ${P().fmtDate(from)} to ${P().fmtDate(to)}`, s: 4 }];
+    const totals = [title, [], ["Student", "Present", "Absent", "Late", "Excused", "Periods", "Attendance %"].map(v => ({ v, s: 1 }))]
+      .concat(rows.map(r => [listName(r.n), r.c.P, r.c.A, r.c.L, r.c.E, r.taken, r.pct == null ? "" : r.pct]));
+    const byPer = [title, [], ["Student", ...pers.flatMap(x => [x + " absent", x + " late", x + " excused"])].map(v => ({ v, s: 1 }))]
+      .concat(rows.map(r => [listName(r.n), ...pers.flatMap(x => { const b = r.by[x]; return b ? [b.A, b.L, b.E] : ["", "", ""]; })]));
+    const marks = [["Date", "Student", "Period", "Status"].map(v => ({ v, s: 1 }))]
+      .concat(rows.flatMap(r => r.list.map(x => [x.date, listName(r.n), x.period, A() ? A().label(x.status) : x.status]))
+        .sort((a, b) => (a[0] + a[1]).localeCompare(b[0] + b[1])));
+    return { totals, byPer, marks };
+  }
+  const fileBase = () => { const { from, to } = paDates(); return `Period attendance ${from} to ${to}`; };
+  function paExcel() {
+    const bad = checkPeriod(); if (bad) { msgEl.className = "status err"; msgEl.textContent = bad; return; }
+    const x = paSheets();
+    if (window.Gradebook && Gradebook.excel) Gradebook.excel([{ name: "Totals", rows: x.totals, widths: [26, 10, 10, 10, 10, 10, 14], freeze: [1, 3] }, { name: "By period", rows: x.byPer, widths: [26, ...x.byPer[2].slice(1).map(() => 14)], freeze: [1, 3] }, { name: "Marks", rows: x.marks, widths: [12, 26, 16, 10], freeze: [0, 1] }], fileBase() + ".xlsx");
+    else paCSV("totals");
+  }
+  function paCSV(which) {
+    const bad = checkPeriod(); if (bad) { msgEl.className = "status err"; msgEl.textContent = bad; return; }
+    const x = paSheets(), rows = (which === "marks" ? x.marks : x.totals.slice(2)).map(r => r.map(c => c && typeof c === "object" ? c.v : c));
+    const q = v => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
+    const blob = new Blob(["﻿" + rows.map(r => r.map(q).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const a = h("a", { href: URL.createObjectURL(blob), download: fileBase() + (which === "marks" ? " - every mark" : "") + ".csv" });
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+  function drawPeriod() {
+    const o = paOpts(), names = P().students();
+    if (!P().periodData) { root.appendChild(h("div", { class: "card" }, h("p", null, "Period attendance isn't loaded on this page."))); return; }
+    const step = (n, title, ...kids) => h("section", { class: "card rp-step" }, h("h2", { class: "rp-step-h" }, h("span", { class: "rp-step-n" }, String(n)), title), ...kids);
+    const changed = redraw => { save(); if (redraw) draw(); else schedulePreview(); };
+    // 1. dates
+    const { from, to } = paDates();
+    const fromIn = h("input", { type: "date", class: "pl-dt", value: from, onchange: e => { o.from = e.target.value; changed(true); } });
+    const toIn = h("input", { type: "date", class: "pl-dt", value: to, onchange: e => { o.to = e.target.value; changed(true); } });
+    const range = (f, t) => { o.from = f; o.to = t; changed(true); };
+    const pad2 = n => String(n).padStart(2, "0"), d0 = new Date(), wk = new Date(d0); wk.setDate(d0.getDate() - d0.getDay());
+    const isoD = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    // 2. who
+    const chosen = new Set(o.chosen);
+    const cnt = h("span", { class: "help" });
+    const count = () => { cnt.textContent = o.who === "all" ? `${names.length} students` : `${o.chosen.length} of ${names.length} chosen`; };
+    const boxes = h("div", { class: "rp-who-list" }, names.map(n => h("label", { class: "check-line rp-who-item", "data-name": n },
+      h("input", { type: "checkbox", checked: chosen.has(n) ? true : null, onchange: e => { e.target.checked ? chosen.add(n) : chosen.delete(n); o.chosen = names.filter(x => chosen.has(x)); count(); changed(); } }), " ", h("span", { class: "rp-who-name" }, listName(n)))));
+    const pick = h("div", { class: "rp-pick" + (o.who === "all" ? " hidden" : "") },
+      h("div", { class: "rp-pick-bar" }, listSearch("reports-pa-who", boxes, ".rp-who-item", { name: ".rp-who-name" }),
+        h("button", { type: "button", class: "small-btn", onclick: () => { boxes.querySelectorAll(".rp-who-item:not(.ls-hide) input").forEach(c => { c.checked = true; chosen.add(c.closest("label").dataset.name); }); o.chosen = names.filter(x => chosen.has(x)); count(); changed(); } }, "Select all shown"),
+        h("button", { type: "button", class: "small-btn", onclick: () => { boxes.querySelectorAll("input").forEach(c => { c.checked = false; }); chosen.clear(); o.chosen = []; count(); changed(); } }, "None")),
+      boxes);
+    const whoSeg = h("div", { class: "pl-seg" }, [["all", `Whole class (${names.length})`], ["some", "Choose students"]].map(([k, l]) => h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": o.who === k ? "true" : "false", onclick: e => {
+      o.who = k; whoSeg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b === e.currentTarget ? "true" : "false")); pick.classList.toggle("hidden", k === "all"); count(); changed();
+    } }, l)));
+    count();
+    // 3. periods
+    const all = paAllPers(), sel = new Set(o.pers.filter(x => all.includes(x)));
+    const perBox = all.length ? h("div", { class: "pl-seg rpa-pers" },
+      h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": sel.size ? "false" : "true", onclick: () => { o.pers = []; changed(true); } }, "All periods"),
+      all.map(x => h("button", { type: "button", class: "pl-seg-btn", "data-per": x, "aria-pressed": sel.has(x) ? "true" : "false", onclick: () => { sel.has(x) ? sel.delete(x) : sel.add(x); o.pers = all.filter(y => sel.has(y)); changed(true); } }, x)))
+      : h("p", { class: "help" }, "No periods marked for these dates.");
+    // 4. what
+    const chk = (k, l, dis) => h("label", { class: "check-line tp-opt" + (dis ? " tp-dim" : "") }, h("input", { type: "checkbox", "data-k": k, checked: o[k] ? true : null, onchange: e => { o[k] = e.target.checked; changed(k === "detail"); } }), " " + l);
+    previewBox = h("div", { class: "rp-preview", "aria-label": "Preview of the first page" });
+    msgEl = h("p", { class: "status" });
+    const left = h("div", { class: "rp-steps" },
+      step(1, "Which dates?", h("div", { class: "tp-dates" }, fromIn, h("span", null, "to"), toIn,
+        h("span", { class: "pl-seg" },
+          h("button", { type: "button", class: "pl-seg-btn", onclick: () => range(P().schoolYearStart(), P().today()) }, "School year"),
+          h("button", { type: "button", class: "pl-seg-btn", onclick: () => range(`${d0.getFullYear()}-${pad2(d0.getMonth() + 1)}-01`, P().today()) }, "This month"),
+          h("button", { type: "button", class: "pl-seg-btn", onclick: () => range(isoD(wk), P().today()) }, "This week"),
+          h("button", { type: "button", class: "pl-seg-btn", onclick: () => range(P().today(), P().today()) }, "Today")))),
+      step(2, "For whom?", whoSeg, cnt, pick),
+      step(3, "Which periods?", perBox),
+      step(4, "What goes on it?", h("div", { class: "tp-opts" },
+        chk("totals", "Totals per student"), chk("byPer", "Absences by period"), chk("detail", "By date"),
+        o.detail ? chk("missed", "By date: only absent, late, excused") : null)));
+    const right = h("aside", { class: "rp-side" },
+      h("div", { class: "card rp-side-card" },
+        h("h3", null, "Preview"), previewBox,
+        h("div", { class: "rp-go" },
+          h("button", { type: "button", class: "button secondary", onclick: () => preview() }, "See every page"),
+          h("button", { type: "button", class: "button", onclick: () => go() }, "Print")),
+        h("div", { class: "rp-go rpa-dl" },
+          h("button", { type: "button", class: "button secondary rpa-xl", onclick: paExcel }, "Excel"),
+          h("button", { type: "button", class: "button secondary rpa-csv", onclick: () => paCSV("totals") }, "CSV"),
+          h("button", { type: "button", class: "button secondary rpa-csv2", onclick: () => paCSV("marks") }, "CSV: every mark")),
+        msgEl));
+    root.appendChild(h("div", { class: "rp-layout" }, left, right));
+    schedulePreview(0);
+  }
+  function injectCSS() {
+    if (document.getElementById("rpa-style")) return;
+    document.head.appendChild(h("style", { id: "rpa-style" }, `
+.rpa-mode { margin: 0 0 14px; }
+.rpa-pers .pl-seg-btn { padding: 7px 14px; font-size: .9rem; }
+.rpa-dl { margin-top: 8px; flex-wrap: wrap; }
+.rpa-dl .button { padding: 8px 14px; font-size: .88rem; }
+.rpa-meta { font-size: 10pt; color: #4b5160; }
+.rpa-sub { margin-left: 6px; font-weight: 400; color: #6b7280; font-size: .85em; text-transform: none; letter-spacing: 0; }
+.rpa-total td { border-top: 1.5px solid #c9bda4; background: #faf6ee; }
+.rpa-detail td, .rpa-detail th, .rpa-by td, .rpa-by th { white-space: nowrap; }
+.rpa-detail td.num .tp-att { display: inline-block; min-width: 1.4em; }
+`));
   }
 
   window.Reports = { open, _build: names => { if (!R) load(); return build(names); }, _state: () => R };

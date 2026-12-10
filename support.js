@@ -22,10 +22,10 @@
     if (!S.goals || typeof S.goals !== "object") S.goals = {};
   }
   // goals & notes for each student: { goal, how, successes, notes, updated }
-  const GOAL_FIELDS = [["goal", "Goals", "What are we working toward? e.g. Read a line of Gemara on his own · Hand in homework every day"],
-    ["how", "How we'll get there", "The steps — e.g. Daily 5-minute reading with a partner · Homework chart signed at home"],
-    ["successes", "Successes", "What's gone well — e.g. Read the whole line on Tuesday! · Homework in 4 days straight"],
-    ["notes", "General notes", "Anything else to remember about this student"]];
+  const GOAL_FIELDS = [["goal", "Goals", ""],
+    ["how", "How we'll get there", ""],
+    ["successes", "Successes", ""],
+    ["notes", "General notes", ""]];
   const goalsOf = n => S.goals[n] || {};
   const hasGoals = n => GOAL_FIELDS.some(([k]) => (goalsOf(n)[k] || "").trim());
   function save() { try { localStorage.setItem(STORE, JSON.stringify(S)); } catch { alert("Couldn't save — this browser's storage may be full. Download a backup."); } }
@@ -66,15 +66,9 @@
   function drawSide() {
     side.innerHTML = "";
     const names = students();
-    if (names.length > 6) side.appendChild(listSearch("support", side, ".sp-tab", { name: ".sp-tab-name", cls: "sp-search" }));
-    names.forEach(n => {
-      const c = counts(n);
-      side.appendChild(h("button", { type: "button", role: "tab", class: "sp-tab" + (n === current ? " active" : ""), "aria-selected": n === current ? "true" : "false", onclick: () => { current = n; filter = "all"; try { localStorage.setItem("teacher_support_last", n); } catch {} redraw(); } },
-        h("span", { class: "sp-tab-name" }, listName(n)),
-        h("span", { class: "sp-tab-meta" },
-          c.plan ? h("span", { class: "sp-pill plan", title: "Planned" }, String(c.plan)) : null,
-          c.all ? h("span", { class: "sp-pill" }, String(c.all)) : null)));
-    });
+    const sel = h("select", { class: "pl-select", "aria-label": "Student", onchange: e => { current = e.target.value; filter = "all"; try { localStorage.setItem("teacher_support_last", current); } catch {} redraw(); } },
+      names.map(n => { const c = counts(n); return h("option", { value: n, selected: n === current ? true : null }, listName(n) + (c.all ? ` (${c.all}${c.plan ? ", " + c.plan + " planned" : ""})` : "")); }));
+    side.append(sel, studentPicker(sel));
   }
 
   // past things you tried, for quick re-use
@@ -86,7 +80,7 @@
 
   function addForm() {
     const st = { kind: "did", areas: new Set(), date: today() };
-    const text = h("textarea", { class: "sp-text", rows: "3", placeholder: "What did you do (or plan to do) to help? e.g. Moved his seat to the front · Daily check-in chart · Called home about reading", list: "sp-sugg" });
+    const text = h("textarea", { class: "sp-text", rows: "3", placeholder: "What did you do or plan?", list: "sp-sugg" });
     const dl = h("datalist", { id: "sp-sugg" }, suggestions().map(t => h("option", { value: t })));
     const kindRow = h("div", { class: "pl-seg sp-kind" });
     const drawKind = () => { kindRow.innerHTML = ""; [["did", "I did this"], ["plan", "I plan to do this"]].forEach(([k, l]) => kindRow.appendChild(h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": st.kind === k ? "true" : "false", onclick: () => { st.kind = k; drawKind(); } }, l))); };
@@ -132,7 +126,7 @@
       return h("label", { class: "sp-goal sp-goal-" + k }, h("span", { class: "sp-goal-label" }, label), ta);
     });
     return h("details", { class: "card sp-goals", open: true },
-      h("summary", null, h("h3", null, "Goals & notes"), hasGoals(n) ? null : h("span", { class: "help" }, "Set a goal, the plan to reach it, and track successes"), stamp),
+      h("summary", null, h("h3", null, "Goals & notes"), stamp),
       h("div", { class: "sp-goal-grid" }, fields));
   }
 
@@ -175,7 +169,7 @@
       h("p", { class: "pl-label" }, "Area"), areaRow,
       h("p", { class: "pl-label" }, "Date"), date,
       h("div", { class: "pl-actions" },
-        h("button", { type: "button", class: "small-btn danger pl-del", onclick: () => { if (!confirm("Delete this entry? It will be removed as if it never happened.")) return; S.entries = S.entries.filter(x => x !== e); save(); overlay.remove(); if (main) redraw(); } }, "Delete this entry"),
+        h("button", { type: "button", class: "small-btn danger pl-del", onclick: () => { if (!confirm("Delete this entry?")) return; S.entries = S.entries.filter(x => x !== e); save(); overlay.remove(); if (main) redraw(); } }, "Delete this entry"),
         h("button", { type: "button", class: "button secondary", onclick: () => overlay.remove() }, "Cancel"),
         h("button", { type: "button", class: "button", onclick: () => {
           if (!text.value.trim()) return;
@@ -190,7 +184,7 @@
     main.innerHTML = "";
     const names = students();
     if (!names.length) {
-      main.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "Add your class list first (Settings below, or in the Phone Log, Gradebook or Classroom Tools).")));
+      main.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "No students yet — add them in Student Info.")));
       return;
     }
     if (!names.includes(current)) current = names[0];
@@ -211,7 +205,7 @@
     main.appendChild(h("div", { class: "sp-filter pl-seg" }, F.map(([k, l]) => h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": filter === k ? "true" : "false", onclick: () => { filter = k; drawMain(); } }, l))));
     const tl = h("div", { class: "sp-timeline" });
     shown.forEach(e => tl.appendChild(entryCard(e)));
-    if (!shown.length) tl.appendChild(h("p", { class: "th-none" }, list.length ? "Nothing matches this filter." : "Nothing logged yet. Add what you did or plan to do above."));
+    if (!shown.length) tl.appendChild(h("p", { class: "th-none" }, list.length ? "Nothing matches this filter." : "Nothing logged yet."));
     main.appendChild(tl);
   }
 
@@ -225,7 +219,7 @@
   function drawAll() {
     allEl.innerHTML = "";
     const names = students();
-    if (!names.length) { allEl.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "Add your class list first (Settings below, or in Classroom Tools → Students)."))); return; }
+    if (!names.length) { allEl.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "No students yet — add them in Student Info."))); return; }
     const modeSeg = h("div", { class: "pl-seg" }, [["summary", "Every student"], ["entries", "Every entry"]].map(([k, l]) => h("button", { type: "button", class: "pl-seg-btn", "aria-pressed": allMode === k ? "true" : "false", onclick: () => { allMode = k; drawAll(); } }, l)));
     allEl.appendChild(h("div", { class: "card sp-all-bar" }, modeSeg,
       h("button", { type: "button", class: "button secondary", onclick: () => printAll() }, "Print all")));
@@ -245,8 +239,7 @@
       });
       const table = h("table", { class: "stu-table sp-all-table" },
         h("thead", null, h("tr", null, h("th", null, "Student"), h("th", null, "Goal"), h("th", { class: "stu-num" }, "Entries"), h("th", { class: "stu-num" }, "Planned"), h("th", { class: "stu-num" }, "Worked"), h("th", { class: "stu-num" }, "Didn't"), h("th", null, "Latest"))), body);
-      allEl.appendChild(h("div", { class: "card" }, listSearch("support-all", body, "tr", { name: ".sp-all-name" }), h("div", { class: "stu-scroll sp-all-scroll" }, table),
-        h("p", { class: "help", style: "margin:8px 0 0" }, "Click a student to open their page.")));
+      allEl.appendChild(h("div", { class: "card" }, listSearch("support-all", body, "tr", { name: ".sp-all-name" }), h("div", { class: "stu-scroll sp-all-scroll" }, table)));
     } else {
       const all = S.entries.slice().sort((a, b) => (b.date + b.id) < (a.date + a.id) ? -1 : 1);
       const shown = all.filter(e => passF(e, allFilter));
@@ -303,23 +296,20 @@
   }
 
   function settingsCard() {
-    const stu = h("textarea", { class: "pl-names", rows: "8", placeholder: "One name per line (First Last)" }); stu.value = students().join("\n");
     const areas = h("textarea", { class: "pl-set-subs", rows: "6" }); areas.value = S.areas.join("\n");
     const msg = h("p", { class: "status" });
     const restore = h("input", { type: "file", accept: ".json", class: "hidden" });
     restore.addEventListener("change", async () => {
       const f = restore.files[0]; restore.value = ""; if (!f) return;
-      try { const d = JSON.parse(await f.text()); if (!d || !Array.isArray(d.entries)) throw 0; if (!confirm("Replace the support log on this device with this backup?")) return; S = d; save(); open(root); }
+      try { const d = JSON.parse(await f.text()); if (!d || !Array.isArray(d.entries)) throw 0; if (!confirm("Replace the support log with this backup?")) return; S = d; save(); open(root); }
       catch { alert("That isn't a Student Support backup."); }
     });
     return h("details", { class: "card sp-settings" }, h("summary", null, "Settings & backup"),
       h("div", { class: "pl-set-two" },
-        h("div", null, h("h3", null, "Students"), h("p", { class: "help" }, "One per line. The same list is used by every tool."), stu),
-        h("div", null, h("h3", null, "Areas"), h("p", { class: "help" }, "The quick tags on each entry (one per line). Leave empty to hide."), areas)),
+        h("div", null, h("h3", null, "Students"), h("p", { class: "help" }, "The class list is kept in ", h("a", { href: "teacher-tools.html#info", onclick: e => { const b = document.querySelector('.tt-switch [data-tool="info"]'); if (b) { e.preventDefault(); b.click(); window.scrollTo({ top: 0 }); } } }, "Student Info"), ".")),
+        h("div", null, h("h3", null, "Areas"), areas)),
       h("div", { class: "actions" },
         h("button", { type: "button", class: "button", onclick: () => {
-          const seen = new Set();
-          setStudents(stu.value.split("\n").map(s => s.replace(/\s+/g, " ").trim()).filter(n => n && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase())));
           S.areas = areas.value.split("\n").map(s => s.trim()).filter(Boolean); save();
           redraw(); msg.className = "status ok"; msg.textContent = "✓ Saved.";
         } }, "Save"),
@@ -338,11 +328,10 @@
     try { view = localStorage.getItem("teacher_support_view") === "all" ? "all" : "one"; } catch {}
     const setView = v => { if (v === "all" && window.TeacherSections && TeacherSections.dropReturn) TeacherSections.dropReturn("All students"); view = v; try { localStorage.setItem("teacher_support_view", v); } catch {} showView(); };
     root.appendChild(h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "Student Support"),
-      h("p", { class: "help", style: "margin:0" }, "Goals, what you did — or plan to do — to help each student, and whether it worked. Saved only on this device — never posted on the website."),
       h("div", { class: "pl-seg sp-view" },
         h("button", { type: "button", class: "pl-seg-btn", "data-v": "one", "aria-pressed": view === "one" ? "true" : "false", onclick: () => setView("one") }, "One student"),
         h("button", { type: "button", class: "pl-seg-btn", "data-v": "all", "aria-pressed": view === "all" ? "true" : "false", onclick: () => setView("all") }, "All students"))));
-    side = h("div", { class: "sp-side", role: "tablist", "aria-label": "Students" });
+    side = h("div", { class: "card sp-side sp-pickbar" });
     main = h("div", { class: "sp-main" });
     layout = h("div", { class: "sp-layout" }, side, main);
     allEl = h("div", { class: "sp-all hidden" });

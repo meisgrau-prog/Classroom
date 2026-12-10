@@ -62,6 +62,7 @@
     return e;
   }
   const ICON = {
+    presenter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/><path d="M8 9h5M8 12h8"/></svg>',
     dreidel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4"/><path d="M6 8h12l-1 8-5 6-5-6z"/><path d="M6 8l1 8M18 8l-1 8"/><path d="M10.5 11.5h3"/></svg>',
     notes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1z"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/><path d="M8 11h8M8 15h5"/></svg>',
     students: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M15.5 14.2c3 .2 5.5 2.7 5.5 5.8"/></svg>',
@@ -231,7 +232,7 @@
     root.innerHTML = "";
     root.appendChild(h("div", { class: "card cr-head" },
       h("h1", { class: "page-title" }, OPTS.heading || "Classroom"),
-      h("p", { class: "help", style: "margin:0" }, OPTS.sub || "Teacher tools for class. Nothing here is posted on the website.")
+      OPTS.sub ? h("p", { class: "help", style: "margin:0" }, OPTS.sub) : null
     ));
     const all = {
       students: ["Students", ICON.students, studentsView],
@@ -241,10 +242,10 @@
       raffle: ["Raffle", ICON.raffle, raffleView],
       prizes: ["Prize Boxes", ICON.prizes, prizesView],
       timer: ["Timer", ICON.timer, timerView],
-      notes: ["Notes & Incidents", ICON.notes, notesView],
-      dreidel: ["Dreidel", ICON.dreidel, dreidelView]
+      dreidel: ["Dreidel", ICON.dreidel, dreidelView],
+      presenter: ["Quiz Presenter", ICON.presenter, presenterView]
     };
-    const keys = (OPTS.tools || ["students", "notes", "groups", "number", "picker", "raffle", "prizes", "timer", "dreidel"]).filter(k => k !== "timer" || window.TeacherTimer);
+    const keys = (OPTS.tools || ["students", "groups", "number", "picker", "raffle", "prizes", "timer", "dreidel", "presenter"]).filter(k => all[k] && (k !== "timer" || window.TeacherTimer) && (k !== "presenter" || window.QuizPresenter));   // notes & incidents live in Teacher Tools only
     const menu = h("nav", { class: "cr-menu", "aria-label": "Tools" });
     menu.style.gridTemplateColumns = `repeat(${keys.length === 6 ? 3 : keys.length === 7 || keys.length === 8 ? 4 : Math.min(5, Math.max(keys.length, 2))}, minmax(0, 1fr))`;
     keys.forEach(key => {
@@ -258,6 +259,7 @@
     show(current);
   }
   function show(key) {
+    if (!views[key]) key = Object.keys(views)[0];
     current = key; load();
     root.querySelectorAll(".cr-tool").forEach(b => b.setAttribute("aria-current", b.dataset.tool === key ? "true" : "false"));
     Object.entries(views).forEach(([k, v]) => v.el.classList.toggle("hidden", k !== key));
@@ -268,8 +270,8 @@
   function needStudents(box) {
     box.innerHTML = "";
     box.appendChild(h("div", { class: "cr-empty" },
-      h("p", null, present().length === 0 && state.names.length ? "Everyone is marked absent." : "Add your students first."),
-      h("button", { type: "button", class: "button", onclick: () => show("students") }, "Go to Students")));
+      h("p", null, present().length === 0 && state.names.length ? "Everyone is marked absent." : "No students yet."),
+      state.names.length ? h("button", { type: "button", class: "button", onclick: () => show("students") }, "Go to Students") : h("a", { class: "button", href: "teacher-tools.html#info" }, "Add students in Student Info")));
   }
   // Full screen for the projector. `actions` = [[label, fn, isMain], …] are shown inside full screen too,
   // and Space / Enter does the main action, so the next move never needs leaving full screen.
@@ -296,14 +298,14 @@
       if (document.fullscreenElement) document.exitFullscreen(); else target.requestFullscreen().catch(() => {});
     } }, h("span", { class: "cr-ico", html: ICON.full }), "Full screen");
   }
-  function copyBtn(getText) {
-    const b = h("button", { type: "button", class: "button secondary" }, "Copy");
-    b.addEventListener("click", async () => {
-      try { await navigator.clipboard.writeText(getText()); b.textContent = "Copied ✓"; }
-      catch { b.textContent = "Couldn't copy"; }
-      setTimeout(() => (b.textContent = "Copy"), 1500);
-    });
-    return b;
+  // a "Copy" item for a dropMenu; the menu's button briefly says "Copied ✓"
+  function copyItem(getText) {
+    return ["Copy", async e => {
+      const sum = e.currentTarget.closest(".dd-menu").querySelector("summary"), was = sum.textContent;
+      try { await navigator.clipboard.writeText(getText()); sum.textContent = "Copied ✓"; }
+      catch { sum.textContent = "Couldn't copy"; }
+      setTimeout(() => (sum.textContent = was), 1500);
+    }];
   }
 
   /* ---------- printing (one clean sheet, nothing else from the portal) ---------- */
@@ -347,7 +349,7 @@
     const input = h("input", { type: "file", accept: ".xlsx,.xlsm,.csv,.txt,.tsv,.xls" });
     const bigBtn = h("label", { class: "cr-upload" },
       h("span", { class: "cr-upload-icon", html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6M12 10v0"/></svg>' }),
-      h("span", null, h("strong", null, "Upload Excel sheet"), h("small", null, "Excel (.xlsx), CSV, or text — or drag the file here")),
+      h("span", null, h("strong", null, "Upload Excel sheet"), h("small", null, "Excel, CSV or text")),
       input);
     const chooser = h("div", { class: "cr-chooser hidden" });
 
@@ -391,7 +393,7 @@
       [firstSel, lastSel].forEach(x => x.addEventListener("change", update));
       startInp.addEventListener("input", () => { fillSelects(); update(); });
       useBtn.addEventListener("click", () => {
-        if (state.names.length && !confirm(`Replace your current list (${state.names.length} students) with these ${names.length}?`)) return;
+        if (state.names.length && !confirm(`Replace your ${state.names.length} students with these ${names.length}?`)) return;
         state = { names: sortStudents(names), absent: [] }; save();
         chooser.classList.add("hidden");
         msg.className = "status ok"; msg.textContent = `✓ Loaded ${names.length} students from ${fileName}.`;
@@ -400,13 +402,11 @@
       chooser.innerHTML = "";
       chooser.append(
         h("h3", { class: "section-title", style: "font-size:1.35rem" }, "Check the names from " + fileName),
-        h("p", { class: "help" }, "We guessed which columns hold the names. Change them if needed — first and last names in different columns are joined together."),
         h("div", { class: "two" },
           h("div", { class: "field" }, h("label", null, "First name column"), firstSel),
           h("div", { class: "field" }, h("label", null, "Last name column"), lastSel)),
         h("div", { class: "cr-row", style: "justify-content:flex-start" },
-          h("label", { style: "margin:0;font-weight:600" }, "Names start on row"), startInp,
-          h("span", { class: "help", style: "margin:0" }, "(the row number in Excel — skips titles and headings above it)")),
+          h("label", { style: "margin:0;font-weight:600" }, "Names start on row"), startInp),
         h("p", { class: "label-text", style: "margin:12px 0 4px" }, "Preview"),
         preview,
         h("div", { class: "actions" }, useBtn,
@@ -433,7 +433,7 @@
     bigBtn.addEventListener("dragleave", () => bigBtn.classList.remove("drag"));
     bigBtn.addEventListener("drop", e => { e.preventDefault(); bigBtn.classList.remove("drag"); if (e.dataTransfer.files[0]) useFile(e.dataTransfer.files[0]); });
 
-    const area = h("textarea", { class: "cr-names", placeholder: "Or type or paste names here, one per line", rows: "10" });
+    const area = h("textarea", { class: "cr-names", placeholder: "One name per line", rows: "10" });
     let t = null;
     area.addEventListener("input", () => {
       clearTimeout(t);
@@ -445,12 +445,12 @@
       }, 400);
     });
     const count = h("span", { class: "cr-count" });
-    const attNote = h("p", { class: "help cr-attnote" }, "✔ Filled in from today's attendance in Teacher Tools. Only students marked Present or Late count as here; changes here update today's attendance too.");
+    const attNote = h("p", { class: "help cr-attnote" }, "✔ Linked to today's attendance.");
     const chips = h("ol", { class: "att-list" });
     const hereSearch = listSearch("cr-here", chips, ".att-row", { name: ".att-name" });
     function drawChips() {
       chips.innerHTML = "";
-      hereSearch.hidden = state.names.length <= 6;
+      hereSearch.hidden = state.names.length <= 6; empty.classList.toggle("hidden", state.names.length > 0);
       const here = present().length;
       const rec = attToday(), unmarked = rec ? state.names.filter(n => !rec[n]).length : 0;
       count.textContent = state.names.length ? `${here} here · ${state.names.length - here} absent${unmarked ? ` (${unmarked} not marked yet)` : ""} · ${state.names.length} total` : "No students yet";
@@ -467,23 +467,16 @@
             h("button", { type: "button", class: "absent", "aria-pressed": away ? "true" : "false", onclick: () => set(true) }, "Absent"))));
       });
     }
+    // the class list itself is kept in Teacher Tools → Student Info
+    const empty = h("p", { class: "cr-nolist hidden" }, "No students yet. ", h("a", { href: "teacher-tools.html#info" }, "Add them in Student Info"));
     const el = h("div", { class: "cr-view" },
-      h("div", { class: "card" },
-        h("h2", { class: "section-title" }, "Student List"),
-        h("p", { class: "help" }, "Saved only on this device, in this browser — not on GitHub or the website. If you use another computer, upload the sheet there too."),
-        bigBtn, msg, chooser,
-        h("div", { class: "field", style: "margin-top:16px" }, h("label", null, "Names (one per line) — you can also type or fix names here"), area)),
       h("div", { class: "card" },
         h("div", { class: "cr-row" },
           h("h2", { class: "section-title", style: "margin:0" }, "Who's Here Today"), count),
-        h("p", { class: "help" }, "Mark anyone who's out today. Absent students are left out of groups and picks."),
-        attNote,
+        attNote, empty,
         hereSearch, chips,
         h("div", { class: "actions" },
-          h("button", { type: "button", class: "button secondary", onclick: () => { state.absent = []; state.names.forEach(n => markAttendance(n, false)); save(); drawChips(); } }, "Mark everyone here"),
-          h("button", { type: "button", class: "small-btn danger", onclick: () => {
-            if (state.names.length && confirm("Remove all students from this device?")) { state = { names: [], absent: [] }; save(); refreshAll(); }
-          } }, "Clear list")))
+          h("button", { type: "button", class: "button secondary", onclick: () => { state.absent = []; state.names.forEach(n => markAttendance(n, false)); save(); drawChips(); } }, "Mark everyone here")))
     );
     return { el, refresh: () => { if (document.activeElement !== area) area.value = state.names.join("\n"); drawChips(); } };
   }
@@ -528,7 +521,7 @@
       el.append(
         h("div", { class: "card" },
           h("div", { class: "cr-row" }, h("h2", { class: "section-title", style: "margin:0" }, "1. Who"), count),
-          list.length ? null : h("p", { class: "help" }, state.names.length ? "Everyone is marked absent." : "Add your students first (Students)."),
+          list.length ? null : h("p", { class: "help" }, state.names.length ? "Everyone is marked absent." : "No students yet."),
           list.length > 6 ? listSearch("cr-notes", stuBox, ".cr-nt-chip") : null, stuBox,
           h("label", { class: "check-line", style: "margin-top:8px" }, allChk, " Show absent students too")),
         h("div", { class: "card" },
@@ -540,12 +533,19 @@
           todays.length ? h("ul", { class: "cr-nt-list" }, todays.map(e => { const t = BH_TYPES.find(x => x[0] === e.type) || BH_TYPES[2];
             return h("li", { style: `--c:${t[2]}` }, h("strong", null, e.student), h("span", null, t[1] + (e.cats && e.cats.length ? " · " + e.cats.join(", ") : "") + (e.note ? " — " + e.note : "")),
               h("button", { type: "button", class: "small-btn danger", onclick: () => { if (!confirm("Delete this entry?")) return; const s = bhRead(); s.entries = s.entries.filter(x => x.id !== e.id); bhWrite(s); draw(); } }, "Delete")); })) : null,
-          h("p", { class: "help", style: "margin:10px 0 0" }, "Saved on this device with Behavior & Notes in Teacher Tools, where you can see everything, edit, and print.")));
+          h("p", { class: "help", style: "margin:10px 0 0" }, "Also in Teacher Tools → Behavior & Notes.")));
     }
     return { el, refresh: draw };
   }
 
   /* ---------- Dreidel (the Dreidel game, inside Classroom Tools) ---------- */
+  /* ---------- Quiz Presenter (presenter.js) ---------- */
+  function presenterView() {
+    const box = h("div");
+    const el = h("div", { class: "cr-view cr-presenter" }, box);
+    let opened = false;
+    return { el, refresh: () => { if (el.classList.contains("hidden") || !window.QuizPresenter) return; if (!opened) { opened = true; QuizPresenter.open(box); } } };
+  }
   function dreidelView() {
     const frame = h("iframe", { class: "cr-dreidel", title: "Dreidel game", allow: "fullscreen", allowfullscreen: "" });
     const el = h("div", { class: "cr-view" }, h("div", { class: "card cr-dreidel-card" }, frame));
@@ -555,6 +555,7 @@
     const fakeOff = () => { frame.classList.remove("cr-dreidel-full"); document.body.classList.remove("cr-fs-lock"); };
     const tellGame = () => { try { frame.contentWindow.postMessage({ dreidelFs: false }, "*"); } catch {} };
     window.addEventListener("message", e => {
+      if (frame.contentWindow && e.source === frame.contentWindow && e.data && typeof e.data.dreidelH === "number") { frame.style.height = Math.max(400, Math.min(6000, e.data.dreidelH)) + "px"; return; }
       if (!frame.contentWindow || e.source !== frame.contentWindow || !e.data || typeof e.data.dreidelFs !== "boolean") return;
       if (e.data.dreidelFs) {
         const fake = () => { frame.classList.add("cr-dreidel-full"); document.body.classList.add("cr-fs-lock"); };
@@ -608,14 +609,12 @@
     const el = h("div", { class: "cr-view hidden" },
       h("div", { class: "card" },
         h("h2", { class: "section-title" }, "Group Maker"),
-        h("p", { class: "help" }, "Mixes the students who are here into random groups. If they don't divide evenly, some groups get one extra student."),
         h("div", { class: "cr-row", style: "justify-content:flex-start;margin-top:12px" },
           h("label", { style: "margin:0;font-weight:600" }, "Number of groups"), num,
           h("button", { type: "button", class: "button", onclick: make }, "Make groups"),
           h("button", { type: "button", class: "button secondary", onclick: make }, "Shuffle again"),
-          copyBtn(() => last.map((g, i) => `Group ${i + 1}: ${g.join(", ")}`).join("\n")),
-          printBtn("Print groups", printGroups),
-          fullscreenBtn(stage, [["Shuffle again", make, true]])),
+          fullscreenBtn(stage, [["Shuffle again", make, true]]),
+          dropMenu("More", [copyItem(() => last.map((g, i) => `Group ${i + 1}: ${g.join(", ")}`).join("\n")), ["Print groups", printGroups]], { right: true })),
         summary),
       stage);
     return { el, refresh: () => { num.max = Math.max(2, present().length); if (!last.length) out.innerHTML = ""; if (present().length < 2) needStudents(out); } };
@@ -654,7 +653,7 @@
       let lo = Math.ceil(+min.value), hi = Math.floor(+max.value);
       if (!Number.isFinite(lo) || !Number.isFinite(hi)) { note.textContent = "Type a lowest and highest number."; return; }
       if (lo > hi) [lo, hi] = [hi, lo];
-      if (lo < 0 || hi > MAXN) { note.textContent = "Please choose numbers from 0 up to 10,000."; return; }
+      if (lo < 0 || hi > MAXN) { note.textContent = "Use 0 to 10,000."; return; }
       const size = hi - lo + 1;
       lastRange = `${lo}–${hi}` + (noRepeat.checked ? ", no repeats" : "");
       let value;
@@ -675,14 +674,13 @@
           rolling = false;
           history.push(value);
           drawHistory();
-          note.textContent = noRepeat.checked ? `${size - used.length} number${size - used.length === 1 ? "" : "s"} left before repeats start again.` : `Between ${lo} and ${hi}`;
+          note.textContent = noRepeat.checked ? `${size - used.length} left before repeats.` : `Between ${lo} and ${hi}`;
         }
       }, 50);
     }
     const el = h("div", { class: "cr-view hidden" },
       h("div", { class: "card" },
         h("h2", { class: "section-title" }, "Random Number"),
-        h("p", { class: "help" }, "Pick a quick range or type your own (any numbers up to 10,000), then press Pick."),
         chips,
         h("div", { class: "cr-row", style: "justify-content:flex-start;margin-top:12px" },
           h("label", { style: "margin:0;font-weight:600" }, "From"), min,
@@ -691,12 +689,13 @@
       h("div", { class: "card" }, stage,
         h("div", { class: "actions", style: "justify-content:center" },
           h("button", { type: "button", class: "button cr-go", onclick: pick }, "Pick a number"),
-          h("button", { type: "button", class: "button secondary", onclick: () => { used = []; history = []; drawHistory(); big.textContent = "?"; note.textContent = ""; } }, "Reset"),
-          printBtn("Print picks", () => {
-            if (!history.length) { note.textContent = "Pick a number first, then print."; return; }
-            printSheet("Random Numbers", `${history.length} pick${history.length === 1 ? "" : "s"} · range ${lastRange}`, printList(history));
-          }),
-          fullscreenBtn(stage, [["Pick a number", pick, true]]))));
+          fullscreenBtn(stage, [["Pick a number", pick, true]]),
+          dropMenu("More", [
+            ["Reset", () => { used = []; history = []; drawHistory(); big.textContent = "?"; note.textContent = ""; }],
+            ["Print picks", () => {
+              if (!history.length) { note.textContent = "Nothing to print yet."; return; }
+              printSheet("Random Numbers", `${history.length} pick${history.length === 1 ? "" : "s"} · range ${lastRange}`, printList(history));
+            }]], { right: true }))));
     mark();
     return { el };
   }
@@ -723,7 +722,7 @@
     }
     function pick() {
       const kids = present();
-      if (!kids.length) { big.textContent = "?"; note.textContent = "Add your students first (Students button above)."; return; }
+      if (!kids.length) { big.textContent = "?"; note.textContent = "No students yet."; return; }
       if (rolling) return;
       let pool = fair.checked ? kids.filter(n => !picked.includes(n)) : kids;
       if (!pool.length) { picked = []; pool = kids; }
@@ -740,14 +739,14 @@
           log.push(name);
           drawLog();
           const left = kids.filter(n => !picked.includes(n)).length;
-          note.textContent = fair.checked ? (left ? `${left} student${left === 1 ? "" : "s"} still to be picked.` : "Everyone has had a turn — the next pick starts a new round.") : "";
+          note.textContent = fair.checked ? (left ? `${left} left to pick.` : "Everyone has had a turn — new round next.") : "";
         }
       }, 60);
     }
     function shuffleOrder() {
       const kids = present();
       orderOut.innerHTML = "";
-      if (!kids.length) { orderOut.appendChild(h("li", { class: "help" }, "Add your students first (Students button above).")); return; }
+      if (!kids.length) { orderOut.appendChild(h("li", { class: "help" }, "No students yet.")); return; }
       order = shuffle(kids);
       order.forEach(n => orderOut.appendChild(h("li", null, n)));
     }
@@ -755,28 +754,27 @@
     const el = h("div", { class: "cr-view hidden" },
       h("div", { class: "card" },
         h("h2", { class: "section-title" }, "Pick a Random Student"),
-        h("label", { class: "check-line" }, fair, " Don't pick the same student again until everyone has had a turn"),
+        h("label", { class: "check-line" }, fair, " No repeats until everyone has had a turn"),
         stage,
         h("div", { class: "actions", style: "justify-content:center" },
           h("button", { type: "button", class: "button cr-go", onclick: pick }, "Pick a student"),
-          h("button", { type: "button", class: "button secondary", onclick: () => { picked = []; log = []; drawLog(); big.textContent = "?"; note.textContent = "Starting fresh — everyone can be picked."; } }, "Start over"),
-          printBtn("Print picks", () => {
-            if (!log.length) { note.textContent = "Pick a student first, then print."; return; }
-            printSheet("Students Picked", `${log.length} pick${log.length === 1 ? "" : "s"}, in the order they were picked`, printList(log));
-          }),
-          fullscreenBtn(stage, [["Pick a student", pick, true]]))),
+          fullscreenBtn(stage, [["Pick a student", pick, true]]),
+          dropMenu("More", [
+            ["Start over", () => { picked = []; log = []; drawLog(); big.textContent = "?"; note.textContent = "Starting fresh."; }],
+            ["Print picks", () => {
+              if (!log.length) { note.textContent = "Nothing to print yet."; return; }
+              printSheet("Students Picked", `${log.length} pick${log.length === 1 ? "" : "s"}, in the order they were picked`, printList(log));
+            }]], { right: true }))),
       h("div", { class: "card" },
         h("h2", { class: "section-title" }, "Randomize the Order"),
-        h("p", { class: "help" }, "Puts every student who is here in a random order — for turns, presentations, or lining up."),
         h("div", { class: "actions" },
           h("button", { type: "button", class: "button", onclick: shuffleOrder }, "Shuffle the order"),
-          copyBtn(() => order.map((n, i) => `${i + 1}. ${n}`).join("\n")),
-          printBtn("Print order", () => {
+          fullscreenBtn(orderStage, [["Shuffle the order", shuffleOrder, true]]),
+          dropMenu("More", [copyItem(() => order.map((n, i) => `${i + 1}. ${n}`).join("\n")), ["Print order", () => {
             if (!order.length) shuffleOrder();
             if (!order.length) return;
             printSheet("Student Order", `${order.length} students in random order`, printList(order));
-          }),
-          fullscreenBtn(orderStage, [["Shuffle the order", shuffleOrder, true]])),
+          }]], { right: true })),
         orderStage));
     return { el, refresh: () => { picked = picked.filter(n => present().includes(n)); } };
   }
@@ -822,7 +820,7 @@
     }
     function resetPrizes(ask) {
       if (!P.full.length) return;
-      if (ask && !confirm(`Put all ${fullTotal()} prizes back in? The list of prizes given out will be cleared too.`)) return;
+      if (ask && !confirm(`Put all ${fullTotal()} prizes back and clear the given-out list?`)) return;
       P.prizes = P.full.map(p => ({ name: p.name, qty: p.qty })); P.given = [];
       saveP(); drawList(); drawGiven(); newRound();
       stageMsg.textContent = "All the prizes are back in — pick a box!";
@@ -842,7 +840,7 @@
     [nameIn, qtyIn].forEach(i => i.addEventListener("keydown", e => { if (e.key === "Enter") addFromForm(); }));
 
     /* paste a list */
-    const paste = h("textarea", { class: "pz-paste", rows: "4", placeholder: "Paste a list, one prize per line. Add how many like:\n3 x Stickers\nBookmark, 5\nHomework pass x2" });
+    const paste = h("textarea", { class: "pz-paste", rows: "4", placeholder: "One per line, e.g.\n3 x Stickers\nBookmark, 5" });
     const pasteBtn = h("button", { type: "button", class: "button secondary", onclick: () => {
       const items = paste.value.split("\n").map(parsePrizeLine).filter(Boolean);
       if (!items.length) { formMsg.className = "status err"; formMsg.textContent = "Paste at least one prize."; return; }
@@ -855,7 +853,7 @@
     const sheetInput = h("input", { type: "file", accept: ".xlsx,.xlsm,.csv,.txt,.tsv,.xls" });
     const sheetBtn = h("label", { class: "cr-upload rf-upload" },
       h("span", { class: "cr-upload-icon", html: ICON.prizes }),
-      h("span", null, h("strong", null, "Upload Excel sheet of prizes"), h("small", null, "A prize column and (optional) how-many column — Excel, CSV or text")),
+      h("span", null, h("strong", null, "Upload Excel sheet of prizes"), h("small", null, "Prize + how-many columns")),
       sheetInput);
     async function useSheet(file) {
       try {
@@ -892,7 +890,7 @@
       const t = left(), all = fullTotal();
       totalEl.textContent = all ? `${t} of ${all} prize${all === 1 ? "" : "s"} left · ${P.full.length} kind${P.full.length === 1 ? "" : "s"}` : "";
       resetBtns.forEach(b => b.disabled = !P.full.length || (t === all && !P.given.length));
-      if (!P.full.length) { list.appendChild(h("p", { class: "help", style: "margin:6px 0" }, "No prizes yet. Add some above.")); return; }
+      if (!P.full.length) { list.appendChild(h("p", { class: "help", style: "margin:6px 0" }, "No prizes yet.")); return; }
       P.full.forEach((f, i) => {
         const cur = () => P.prizes.find(x => x.name === f.name), n = cur() ? cur().qty : 0;
         // + / − change how many you have (the saved list) and how many are left
@@ -926,12 +924,12 @@
     countSel.value = String(boxCount());
     countSel.addEventListener("change", () => { P.count = +countSel.value; saveP(); if (left() || P.showEmpty !== false) newRound(); else drawBoxes(); });
     const modeSel = h("select", { class: "pz-mode", "aria-label": "When a prize is won" },
-      h("option", { value: "use" }, "Take it off the list (↺ Reset puts them all back)"),
-      h("option", { value: "keep" }, "Keep it on the list (never runs out)"));
+      h("option", { value: "use" }, "Use it up"),
+      h("option", { value: "keep" }, "Keep it (never runs out)"));
     modeSel.value = P.keep ? "keep" : "use";
     modeSel.addEventListener("change", () => { P.keep = modeSel.value === "keep"; saveP(); });
     const resetBtns = [];
-    const resetBtn = (cls, label) => { const b = h("button", { type: "button", class: cls, onclick: () => resetPrizes(true), title: "Put every prize from your list back in" }, label); resetBtns.push(b); return b; };
+    const resetBtn = (cls, label) => { const b = h("button", { type: "button", class: cls, onclick: () => resetPrizes(true), title: "Put all prizes back" }, label); resetBtns.push(b); return b; };
     const emptyChk = h("input", { type: "checkbox" }); emptyChk.checked = P.showEmpty !== false;
     emptyChk.addEventListener("change", () => { P.showEmpty = emptyChk.checked; saveP(); if (P.opened < 0 && P.boxes.length) newRound(); });
     function newRound() {
@@ -957,7 +955,7 @@
       boxesEl.style.setProperty("--pz-cols", cols);
       boxesEl.classList.toggle("many", cols > 4);
       const real = P.boxes.filter(Boolean).length;
-      stageMsg.textContent = P.opened >= 0 ? "" : real ? "Pick a box!" : P.full.length ? "All the prizes are given out — press ↺ Reset to put them all back." : "No prizes left — add more above.";
+      stageMsg.textContent = P.opened >= 0 ? "" : real ? "Pick a box!" : P.full.length ? "All prizes given out — ↺ Reset to refill." : "No prizes left.";
       P.boxes.forEach((name, i) => {
         const isOpen = P.opened === i, show = isOpen || (P.opened >= 0 && P.peek);
         const box = h("button", { type: "button", class: "pz-box" + (isOpen ? " open" : "") + (P.opened >= 0 && !isOpen ? " other" : "") + (show && !isOpen ? " peek" : ""),
@@ -973,12 +971,12 @@
       if (P.opened >= 0 || i >= P.boxes.length) return;
       const name = P.boxes[i];
       P.opened = i;
-      if (!name) { saveP(); drawBoxes(); stageMsg.textContent = left() || !P.full.length ? "Empty box — better luck next time!" : "Empty box — all the prizes are given out. Press ↺ Reset to put them all back."; return; }
+      if (!name) { saveP(); drawBoxes(); stageMsg.textContent = left() || !P.full.length ? "Empty box — better luck next time!" : "Empty box — all prizes given out."; return; }
       const p = P.prizes.find(x => x.name === name);
       if (p && !P.keep) { p.qty -= 1; if (p.qty < 1) P.prizes.splice(P.prizes.indexOf(p), 1); }   // "keep on the list" leaves it for next time
       P.given.push({ name, box: i + 1 });
       saveP(); drawBoxes(); drawList(); drawGiven();
-      if (!left() && !P.keep) stageMsg.textContent = "That was the last prize! Press ↺ Reset to put them all back.";
+      if (!left() && !P.keep) stageMsg.textContent = "That was the last prize!";
       Confetti.burst(canvas);
       if (soundChk.checked) Sound.chime();
     }
@@ -989,23 +987,22 @@
       if (!P.given.length) { givenList.appendChild(h("li", { class: "help", style: "list-style:none" }, "No prizes given out yet.")); return; }
       P.given.forEach(g => givenList.appendChild(h("li", null, h("strong", null, g.name), h("span", null, ` — box ${g.box}`))));
     }
-    const nextRound = () => { if (!left() && P.showEmpty === false) { P.boxes = []; P.opened = -1; saveP(); drawBoxes(); stageMsg.textContent = P.full.length ? "All the prizes are given out — press ↺ Reset to put them all back." : "No prizes left. Add more prizes above."; return; } newRound(); };
+    const nextRound = () => { if (!left() && P.showEmpty === false) { P.boxes = []; P.opened = -1; saveP(); drawBoxes(); stageMsg.textContent = P.full.length ? "All prizes given out — ↺ Reset to refill." : "No prizes left."; return; } newRound(); };
     const peekBtn = () => { if (P.opened < 0) return; P.peek = true; saveP(); drawBoxes(); };
 
     const el = h("div", { class: "cr-view hidden" },
       h("div", { class: "card" },
         h("h2", { class: "section-title" }, "Prizes"),
-        h("p", { class: "help" }, "Add each prize and how many you have — your list is saved. Every time a box is opened, that prize is used up; when they're all gone the boxes are empty, and ↺ Reset puts every prize back."),
         h("div", { class: "rf-form" }, nameIn, h("span", { class: "rf-times" }, "×"), qtyIn, quick,
           h("button", { type: "button", class: "button", onclick: addFromForm }, "Add prize")),
         formMsg,
-        h("details", { class: "pz-more" }, h("summary", null, "Paste a list or upload an Excel sheet"),
+        h("details", { class: "pz-more" }, h("summary", null, "Paste or upload a list"),
           paste, h("div", { class: "actions", style: "margin-top:8px" }, pasteBtn), sheetBtn),
         h("div", { class: "cr-row", style: "margin-top:14px" }, h("span", { class: "label-text", style: "margin:0" }, "Prize list"), totalEl),
         list,
         h("div", { class: "actions" },
-          resetBtn("small-btn", "↺ Reset — put all prizes back"),
-          h("button", { type: "button", class: "small-btn danger", onclick: () => { if (P.full.length && confirm("Delete your whole prize list?")) { P.prizes = []; P.full = []; P.boxes = []; P.opened = -1; saveP(); drawList(); drawBoxes(); } } }, "Delete the whole list"))),
+          resetBtn("small-btn", "↺ Reset"),
+          h("button", { type: "button", class: "small-btn danger", onclick: () => { if (P.full.length && confirm("Delete your whole prize list?")) { P.prizes = []; P.full = []; P.boxes = []; P.opened = -1; saveP(); drawList(); drawBoxes(); } } }, "Delete list"))),
       h("div", { class: "card" },
         h("h2", { class: "section-title" }, "Pick a Box"),
         stage,
@@ -1016,7 +1013,7 @@
           fullscreenBtn(stage, [["New round", nextRound, true], ["Show the other boxes", peekBtn], ["↺ Reset prizes", () => resetPrizes(true)]])),
         h("div", { class: "rf-options pz-settings" },
           h("label", { class: "check-line", style: "margin:0" }, "Number of boxes ", countSel),
-          h("label", { class: "check-line", style: "margin:0" }, emptyChk, " Show empty boxes when prizes run out"),
+          h("label", { class: "check-line", style: "margin:0" }, emptyChk, " Empty boxes when prizes run out"),
           h("label", { class: "check-line", style: "margin:0" }, "When a prize is won: ", modeSel),
           h("label", { class: "check-line", style: "margin:0" }, soundChk, " Sound"))),
       h("div", { class: "card" },
@@ -1063,13 +1060,13 @@
 
     const list = h("div", { class: "rf-list" });
     const totalEl = h("span", { class: "cr-count" });
-    const rfSearch = listSearch("cr-raffle", list, ".rf-row", { name: ".rf-row-name", placeholder: "🔍 Search names…", cls: "rf-search" });
+    const rfSearch = listSearch("cr-raffle", list, ".rf-row", { name: ".rf-row-name", placeholder: "Search names…", cls: "rf-search" });
     function drawEntries() {
       list.innerHTML = "";
       rfSearch.hidden = R.entries.length <= 6;
       const t = total();
       totalEl.textContent = `${t} ticket${t === 1 ? "" : "s"} · ${R.entries.length} name${R.entries.length === 1 ? "" : "s"}`;
-      if (!R.entries.length) { list.appendChild(h("p", { class: "help", style: "margin:6px 0" }, "No tickets yet. Add names above.")); return; }
+      if (!R.entries.length) { list.appendChild(h("p", { class: "help", style: "margin:6px 0" }, "No tickets yet.")); return; }
       let n = 1;
       R.entries.forEach((e, i) => {
         const first = n, last = n + e.tickets - 1; n += e.tickets;
@@ -1077,12 +1074,13 @@
         list.appendChild(h("div", { class: "rf-row" },
           h("span", { class: "rf-row-name" }, e.name),
           h("span", { class: "rf-row-nums" }, e.tickets === 1 ? `#${first}` : `#${first}–${last}`),
+          h("span", { class: "rf-acts" },
           h("span", { class: "rf-stepper" },
-            h("button", { type: "button", "aria-label": "One less ticket for " + e.name, onclick: step(-1) }, "−"),
-            h("strong", null, String(e.tickets)),
-            h("button", { type: "button", "aria-label": "One more ticket for " + e.name, onclick: step(1) }, "+")),
-          h("button", { type: "button", class: "rf-x rf-edit", "aria-label": "Rename " + e.name, title: "Rename", onclick: () => { const v = prompt("Change the name:", e.name); if (v && v.trim()) { e.name = v.trim(); saveR(); drawEntries(); } } }, "✎"),
-          h("button", { type: "button", class: "rf-x", "aria-label": "Remove " + e.name, onclick: () => { R.entries.splice(i, 1); saveR(); drawEntries(); } }, "×")));
+              h("button", { type: "button", "aria-label": "One less ticket for " + e.name, onclick: step(-1) }, "−"),
+              h("strong", null, String(e.tickets)),
+              h("button", { type: "button", "aria-label": "One more ticket for " + e.name, onclick: step(1) }, "+")),
+            h("button", { type: "button", class: "rf-x rf-edit", "aria-label": "Rename " + e.name, title: "Rename", onclick: () => { const v = prompt("Change the name:", e.name); if (v && v.trim()) { e.name = v.trim(); saveR(); drawEntries(); } } }, "✎"),
+            h("button", { type: "button", class: "rf-x", "aria-label": "Remove " + e.name, onclick: () => { R.entries.splice(i, 1); saveR(); drawEntries(); } }, "×"))));
       });
     }
 
@@ -1090,7 +1088,7 @@
     const sheetInput = h("input", { type: "file", accept: ".xlsx,.xlsm,.csv,.txt,.tsv,.xls" });
     const sheetBtn = h("label", { class: "cr-upload rf-upload" },
       h("span", { class: "cr-upload-icon", html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8 13h8M8 17h8M12 11v8"/></svg>' }),
-      h("span", null, h("strong", null, "Upload Excel sheet of tickets"), h("small", null, "Names and how many tickets each — Excel (.xlsx), CSV, or text")),
+      h("span", null, h("strong", null, "Upload Excel sheet of tickets"), h("small", null, "Names + ticket counts")),
       sheetInput);
     const sheetMsg = h("p", { class: "status" });
     const sheetBox = h("div", { class: "cr-chooser hidden" });
@@ -1150,7 +1148,7 @@
         found.slice(0, 10).forEach(e => preview.appendChild(h("li", null, `${e.name} × ${e.tickets}`)));
         if (found.length > 10) preview.appendChild(h("li", { class: "help", style: "list-style:none" }, `…and ${found.length - 10} more`));
         const t = found.reduce((a, e) => a + e.tickets, 0);
-        sum.textContent = found.length ? `${found.length} names · ${t} tickets in total` : "No names with tickets found — check the columns above.";
+        sum.textContent = found.length ? `${found.length} names · ${t} tickets in total` : "No names with tickets found.";
         addBtn.textContent = `Add these ${t} tickets`;
         addBtn.disabled = replBtn.disabled = !found.length;
       }
@@ -1159,7 +1157,7 @@
       tixSel.addEventListener("change", () => { pick.tickets = +tixSel.value; update(); });
       startInp.addEventListener("input", () => { fill(); update(); });
       const finish = replace => {
-        if (replace && R.entries.length && !confirm(`Replace the ${total()} tickets in the drum with these?`)) return;
+        if (replace && R.entries.length && !confirm(`Replace all ${total()} tickets?`)) return;
         if (replace) R.entries = [];
         found.forEach(e => addTickets(e.name, e.tickets));
         saveR(); drawEntries();
@@ -1172,14 +1170,12 @@
       sheetBox.innerHTML = "";
       sheetBox.append(
         h("h3", { class: "section-title", style: "font-size:1.35rem" }, "Check the tickets from " + fileName),
-        h("p", { class: "help" }, "We guessed the columns. Change them if needed. Names that appear more than once are added together; 0 or blank tickets are skipped."),
         h("div", { class: "rf-three" },
           h("div", { class: "field" }, h("label", null, "First name column"), firstSel),
           h("div", { class: "field" }, h("label", null, "Last name column"), lastSel),
           h("div", { class: "field" }, h("label", null, "Number of tickets column"), tixSel)),
         h("div", { class: "cr-row", style: "justify-content:flex-start" },
-          h("label", { style: "margin:0;font-weight:600" }, "Names start on row"), startInp,
-          h("span", { class: "help", style: "margin:0" }, "(the row number in Excel)")),
+          h("label", { style: "margin:0;font-weight:600" }, "Names start on row"), startInp),
         h("p", { class: "label-text", style: "margin:12px 0 4px" }, "Preview"), preview, sum,
         h("div", { class: "actions" }, addBtn, replBtn,
           h("button", { type: "button", class: "small-btn", onclick: () => { sheetBox.classList.add("hidden"); sheetMsg.textContent = ""; } }, "Cancel")));
@@ -1279,7 +1275,6 @@
     const el = h("div", { class: "cr-view hidden" },
       h("div", { class: "card" },
         h("h2", { class: "section-title" }, "Raffle Tickets"),
-        h("p", { class: "help" }, "Add a name and how many tickets they get. The same name can have many tickets — each ticket is one more chance to win."),
         sheetBtn, sheetMsg, sheetBox,
         h("p", { class: "rf-or" }, "or add by hand"),
         h("div", { class: "rf-form" }, nameIn, h("span", { class: "rf-times" }, "×"), countIn,
@@ -1288,11 +1283,11 @@
         h("div", { class: "actions", style: "margin-top:4px" },
           h("button", { type: "button", class: "small-btn", onclick: () => {
             const kids = present();
-            if (!kids.length) { formMsg.className = "status err"; formMsg.textContent = "Add students on the Students page first."; return; }
+            if (!kids.length) { formMsg.className = "status err"; formMsg.textContent = "No students yet."; return; }
             kids.forEach(k => addTickets(k, 1)); saveR(); drawEntries();
             formMsg.className = "status ok"; formMsg.textContent = `✓ Added 1 ticket for each of ${kids.length} students.`;
-          } }, "+ 1 ticket for every student here"),
-          h("button", { type: "button", class: "small-btn danger", onclick: () => { if (R.entries.length && confirm("Take all tickets out of the drum?")) { R.entries = []; saveR(); drawEntries(); } } }, "Clear all tickets")),
+          } }, "+1 each for students here"),
+          h("button", { type: "button", class: "small-btn danger", onclick: () => { if (R.entries.length && confirm("Remove all tickets?")) { R.entries = []; saveR(); drawEntries(); } } }, "Clear all tickets")),
         h("div", { class: "cr-row", style: "margin-top:14px" }, h("span", { class: "label-text", style: "margin:0" }, "In the drum"), totalEl),
         rfSearch,
         list),
@@ -1301,16 +1296,16 @@
         stage, stageMsg,
         h("div", { class: "actions", style: "justify-content:center" },
           h("button", { type: "button", class: "button cr-go", onclick: () => draw() }, "Shuffle & draw a winner"),
-          h("button", { type: "button", class: "button secondary", onclick: redraw, title: "Put the last winner's ticket back and draw again" }, "Redraw"),
+          h("button", { type: "button", class: "button secondary", onclick: redraw, title: "Undo last win and draw again" }, "Redraw"),
           fullscreenBtn(stage, [["Shuffle & draw a winner", () => draw(), true], ["Redraw", redraw]])),
         h("div", { class: "rf-options" },
           h("label", { class: "rf-opt" }, "After a win: ", afterSel),
-          h("label", { class: "check-line", style: "margin:0" }, soundChk, " Sound (drumroll & applause)"))),
+          h("label", { class: "check-line", style: "margin:0" }, soundChk, " Sound"))),
       h("div", { class: "card" },
         h("div", { class: "cr-row" }, h("h2", { class: "section-title", style: "margin:0" }, "Winners"),
           h("span", { class: "actions", style: "margin:0" },
             printBtn("Print winners", () => {
-              if (!R.winners.length) { stageMsg.textContent = "Draw a winner first, then print."; return; }
+              if (!R.winners.length) { stageMsg.textContent = "No winners yet."; return; }
               printSheet("Raffle Winners", `${R.winners.length} winner${R.winners.length === 1 ? "" : "s"}, in the order drawn`,
                 printList(R.winners.map(w => `${w.name} — ticket #${w.ticket}`)));
             }),

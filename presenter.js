@@ -186,7 +186,7 @@
     dirty = v;
     if (saveBtn) { saveBtn.textContent = v ? "Save set •" : "Saved"; saveBtn.classList.toggle("qp-unsaved", v); }
   }
-  const okToLeave = () => !dirty || confirm("This set has changes that aren't saved. Leave without saving?");
+  const okToLeave = () => !dirty || confirm("Leave without saving changes?");
   function startNew(name) {
     draft = fix({ id: uid(), name: name || "New questions", questions: [blankQ()] });
     P.cur = draft.id; setDirty(true); draw();
@@ -208,10 +208,11 @@
   }
   function say(t, cls) { if (statusEl) { statusEl.textContent = t; statusEl.className = "status " + (cls || ""); } }
 
+  const smallMenu = (l, items, o) => { const m = dropMenu(l, items, o); Object.assign(m.querySelector("summary").style, { padding: "8px 14px", fontSize: ".9rem" }); return m; };
   function draw() {
     root.innerHTML = "";
     root.appendChild(h("div", { class: "card cr-head" }, h("h1", { class: "page-title" }, "Quiz Presenter"),
-      h("p", { class: "help", style: "margin:0" }, "Make multiple-choice questions, then present them to the class — tap an answer and it's checked right away. Saved only on this device.")));
+      h("p", { class: "help", style: "margin:0" }, "Saved only on this device.")));
     // sets + files
     const fileIn = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: e => { openFile(e.target.files[0]); e.target.value = ""; } });
     const xlIn = h("input", { type: "file", accept: ".xlsx,.xls,.csv", hidden: true, onchange: e => { openExcel(e.target.files[0]); e.target.value = ""; } });
@@ -226,12 +227,13 @@
       P.sets.length || draft ? h("label", { class: "qp-field qp-grow" }, h("span", null, "Question set"), setSel) : null,
       h("div", { class: "qp-btns" },
         h("button", { type: "button", class: "small-btn", onclick: () => { if (okToLeave()) startNew(); } }, "＋ New set"),
-        draft ? h("button", { type: "button", class: "small-btn danger", onclick: delSet }, "Delete set") : null,
-        draft ? h("button", { type: "button", class: "small-btn", onclick: () => download(safeName(draft.name) + ".json", new Blob([JSON.stringify({ type: "quiz-presenter-set", version: 1, set: draft }, null, 1)], { type: "application/json" })) }, "⬇ Download as file") : null,
-        h("button", { type: "button", class: "small-btn", onclick: () => { if (okToLeave()) fileIn.click(); } }, "Open a file"),
-        h("button", { type: "button", class: "small-btn", onclick: () => { if (okToLeave()) xlIn.click(); } }, "Upload Excel sheet"),
-        h("button", { type: "button", class: "small-btn", onclick: template }, "Excel template")),
-      h("p", { class: "qp-xlhelp" }, "Excel: one question per row — column 1 the question, the next columns the answers. Show the right answer with a ", h("b", null, "Correct"), " column (b · a, d · 2 · ב) or put a ", h("b", null, "*"), " on it (like *10). An optional ", h("b", null, "Daf / Label"), " column works too."),
+        smallMenu("Import", [
+          ["Upload Excel sheet", () => { if (okToLeave()) xlIn.click(); }],
+          ["Open a set file (.json)", () => { if (okToLeave()) fileIn.click(); }],
+          ["Download Excel template", template]]),
+        draft ? smallMenu("More", [
+          ["⬇ Download as file", () => download(safeName(draft.name) + ".json", new Blob([JSON.stringify({ type: "quiz-presenter-set", version: 1, set: draft }, null, 1)], { type: "application/json" }))],
+          ["Delete set", delSet, "danger"]], { right: true }) : null),
       fileIn, xlIn));
     if (!draft) {
       root.appendChild(h("div", { class: "card pl-empty" }, h("p", null, "No question sets yet."),
@@ -288,7 +290,7 @@
     const n = draft.questions.length;
     const move = d => { const j = i + d; if (j < 0 || j >= n) return; const a = draft.questions; [a[i], a[j]] = [a[j], a[i]]; setDirty(true); draw(); };
     const answers = h("div", { class: "qp-answers" }, q.answers.map((a, j) => h("div", { class: "qp-ans" },
-      h("button", { type: "button", class: "qp-letter", style: { "--c": LCOL[j] }, "aria-pressed": q.correct.includes(j) ? "true" : "false", title: "Tap to mark as a correct answer", "aria-label": `Answer ${LET[j]} is correct`, onclick: e => {
+      h("button", { type: "button", class: "qp-letter", style: { "--c": LCOL[j] }, "aria-pressed": q.correct.includes(j) ? "true" : "false", "aria-label": `Answer ${LET[j]} is correct`, onclick: e => {
         q.correct = q.correct.includes(j) ? q.correct.filter(x => x !== j) : q.correct.concat(j).sort((x, y) => x - y);
         e.currentTarget.setAttribute("aria-pressed", q.correct.includes(j) ? "true" : "false"); setDirty(true); check();
       } }, LET[j]),
@@ -303,8 +305,8 @@
           h("button", { type: "button", class: "small-btn", title: "Present starting here", onclick: () => present(i) }, "▶"),
           h("button", { type: "button", class: "small-btn danger", "aria-label": "Remove question", onclick: () => { if ((q.text || q.answers.some(Boolean)) && !confirm(`Remove question ${i + 1}?`)) return; draft.questions.splice(i, 1); setDirty(true); draw(); } }, "✕"))),
       h("div", { class: "qp-row" },
-        h("label", { class: "qp-field qp-grow" }, h("span", null, "Question"), h("textarea", { rows: "2", dir: "auto", placeholder: "Type the question…", oninput: e => { q.text = e.target.value; setDirty(true); check(); } }, q.text)),
-        h("label", { class: "qp-field qp-lab" }, h("span", null, "Label (optional)"), h("input", { type: "text", dir: "auto", value: q.label, placeholder: "e.g. Makkos 5a", oninput: e => { q.label = e.target.value; setDirty(true); } }))),
+        h("label", { class: "qp-field qp-grow" }, h("span", null, "Question"), h("textarea", { rows: "2", dir: "auto", oninput: e => { q.text = e.target.value; setDirty(true); check(); } }, q.text)),
+        h("label", { class: "qp-field qp-lab" }, h("span", null, "Label (optional)"), h("input", { type: "text", dir: "auto", value: q.label, oninput: e => { q.label = e.target.value; setDirty(true); } }))),
       h("p", { class: "qp-tip" }, "Tap a letter to mark the right answer (you can mark more than one)."),
       answers,
       q.answers.length < 6 ? h("button", { type: "button", class: "small-btn", onclick: () => { q.answers.push(""); setDirty(true); draw(); } }, "＋ Add an answer") : null);
